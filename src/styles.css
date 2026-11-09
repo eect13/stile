@@ -1,0 +1,89 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Segoe UI Variable", "Segoe UI", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+
+  --color-desk: #101114;
+  --color-surface: #1c1d22;
+  --color-fg: #f3f3f5;
+  --color-muted: #9b9ba4;
+  --color-key: #2a2b31;
+  --color-key-2: #34353c;
+  --color-line: #3a3b42;
+
+  --radius-key: 0.5rem;
+  --radius-panel: 1rem;
+  --shadow-widget: 0 0 0 1px rgb(255 255 255 / 0.08), 0 18px 48px rgb(0 0 0 / 0.45);
+  --max-height-dialog: 85dvh;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--color-desk);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  input,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  ::selection {
+    background: var(--color-fg);
+    color: var(--color-desk);
+  }
+}
+
+.widget {
+  width: min(22.5rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 1rem);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-widget);
+}
+
+@keyframes key-listen {
+  0%,
+  100% {
+    border-color: var(--color-fg);
+  }
+  50% {
+    border-color: var(--color-line);
+  }
+}
+
+.key-face {
+  display: block;
+  width: 100%;
+  max-height: 2.5em;
+  overflow: hidden;
+  text-align: center;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.listen {
+  animation: key-listen 1.15s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .listen {
+    animation: none;
+    border-color: var(--color-fg);
+  }
+}

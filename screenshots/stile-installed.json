@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:4173/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Stile",
+      "hasCanvas": false,
+      "bodyTextLen": 5,
+      "bodyTextHash": "713eb6108d5d5137adb46200e59387cdd244f4a29ff90f3bfe2af6baf4f5a89e",
+      "bodyTextPrefix": "Stile",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/stile-installed.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Stile",
+      "hasCanvas": false,
+      "bodyTextLen": 5,
+      "bodyTextHash": "713eb6108d5d5137adb46200e59387cdd244f4a29ff90f3bfe2af6baf4f5a89e",
+      "bodyTextPrefix": "Stile",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/stile-installed-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/stile-installed.json"
+}
