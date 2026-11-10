@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import { face, MAX_PADS, type Pad } from "@/lib/deck-data";
 import { useDeck, type WidgetPos } from "@/lib/deck-store";
 import { eventToCombo, formatCombo, isTypingTarget } from "@/lib/keys";
+import { inDesktopApp, sendCombo, hideDesktop, applyWindow } from "@/lib/native";
 
 function clampPos(x: number, y: number, width: number): WidgetPos {
   const maxX = Math.max(8, window.innerWidth - width - 8);
@@ -18,6 +19,8 @@ export function DeckApp() {
   const pads = useDeck((state) => state.pads);
   const columns = useDeck((state) => state.columns);
   const armed = useDeck((state) => state.armed);
+  const alwaysOnTop = useDeck((state) => state.alwaysOnTop);
+  const startWithWindows = useDeck((state) => state.startWithWindows);
   const editing = useDeck((state) => state.editing);
   const selectedId = useDeck((state) => state.selectedId);
   const capture = useDeck((state) => state.capture);
@@ -27,6 +30,8 @@ export function DeckApp() {
   const toggleArmed = useDeck((state) => state.toggleArmed);
   const toggleEditing = useDeck((state) => state.toggleEditing);
   const setColumns = useDeck((state) => state.setColumns);
+  const setAlwaysOnTop = useDeck((state) => state.setAlwaysOnTop);
+  const setStartWithWindows = useDeck((state) => state.setStartWithWindows);
   const setCapture = useDeck((state) => state.setCapture);
   const setCombo = useDeck((state) => state.setCombo);
   const setText = useDeck((state) => state.setText);
@@ -50,7 +55,9 @@ export function DeckApp() {
   useEffect(() => {
     const run = async () => {
       await useDeck.persist.rehydrate();
-      const spot = useDeck.getState().position;
+      const state = useDeck.getState();
+      applyWindow(state.alwaysOnTop, state.startWithWindows);
+      const spot = state.position;
       const panel = panelRef.current;
       if (!spot || !panel) return;
       setPosition(clampPos(spot.x, spot.y, panel.offsetWidth));
@@ -103,20 +110,26 @@ export function DeckApp() {
     window.setTimeout(() => setSaved(false), 1600);
   };
 
+  const native = inDesktopApp();
+
   return (
-    <div className="min-h-dvh bg-desk text-fg">
+    <div className={cn(native ? "h-full bg-surface text-fg" : "min-h-dvh bg-desk text-fg")}>
       <div
         ref={panelRef}
-        className="widget fixed z-20 flex flex-col overflow-y-auto rounded-panel p-2"
+        className={cn("widget z-20 flex flex-col overflow-y-auto rounded-panel p-2", native ? "relative h-full w-full" : "fixed")}
         style={
-          position
-            ? { left: position.x, top: position.y }
-            : { left: "50%", top: 24, transform: "translateX(-50%)" }
+          native
+            ? undefined
+            : position
+              ? { left: position.x, top: position.y }
+              : { left: "50%", top: 24, transform: "translateX(-50%)" }
         }
       >
         <div
           aria-label="Drag"
+          data-tauri-drag-region={native ? true : undefined}
           onPointerDown={(event) => {
+            if (native) return;
             const panel = panelRef.current;
             if (!panel) return;
             const rect = panel.getBoundingClientRect();
@@ -137,7 +150,10 @@ export function DeckApp() {
           onPointerUp={() => {
             dragRef.current = null;
           }}
-          className="flex min-h-11 cursor-grab touch-none items-center gap-2 rounded-key pr-36 pl-2 active:cursor-grabbing"
+          className={cn(
+            "flex min-h-11 items-center gap-2 rounded-key pl-2",
+            native ? "cursor-default pr-48" : "cursor-grab touch-none pr-36 active:cursor-grabbing",
+          )}
         >
           <StileMark className="size-4 shrink-0 text-fg" />
           <span className="text-sm font-medium tracking-tight">Stile</span>
@@ -163,6 +179,11 @@ export function DeckApp() {
           <IconButton label={armed ? "Turn pad off" : "Turn pad on"} pressed={armed} onClick={toggleArmed}>
             <Power className="size-4" strokeWidth={1.75} />
           </IconButton>
+          {native && (
+            <IconButton label="Hide" onClick={hideDesktop}>
+              <X className="size-4" strokeWidth={1.75} />
+            </IconButton>
+          )}
         </div>
 
         <p className="sr-only" aria-live="polite">
@@ -193,7 +214,9 @@ export function DeckApp() {
                     editPad(pad.id);
                     return;
                   }
+                  if (!armed) return;
                   press(pad.id);
+                  sendCombo(pad.combo);
                 }}
                 className={cn(
                   "grid min-h-14 w-full place-items-center rounded-key border px-2 text-center text-sm text-fg transition-colors",
@@ -264,9 +287,20 @@ export function DeckApp() {
           saved={saved}
           onReset={() => {
             reset();
+            applyWindow(true, false);
             setSettingsOpen(false);
           }}
           onClose={() => setSettingsOpen(false)}
+          alwaysOnTop={alwaysOnTop}
+          startWithWindows={startWithWindows}
+          onAlwaysOnTop={(on) => {
+            setAlwaysOnTop(on);
+            applyWindow(on, useDeck.getState().startWithWindows);
+          }}
+          onStartWithWindows={(on) => {
+            setStartWithWindows(on);
+            applyWindow(useDeck.getState().alwaysOnTop, on);
+          }}
         />
       )}
     </div>
@@ -336,6 +370,7 @@ function Editor({
   return (
     <div className="mt-2 flex flex-col gap-3 rounded-key bg-key p-3">
       <p className="text-sm font-medium leading-none">{shown}</p>
+      {pad.combo && <p className="text-sm text-muted">Presses {formatCombo(pad.combo)}</p>}
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
@@ -353,7 +388,7 @@ function Editor({
       </div>
       {capture && <p className="text-sm text-muted">Press the shortcut. Esc cancels. Backspace clears.</p>}
       <label className="flex flex-col gap-2 text-sm">
-        <span className="text-muted">Or type the button</span>
+        <span className="text-muted">Label</span>
         <input
           value={pad.text}
           maxLength={48}
@@ -395,6 +430,39 @@ function Editor({
   );
 }
 
+function PrefRow({
+  label,
+  hint,
+  on,
+  onToggle,
+}: {
+  label: string;
+  hint: string;
+  on: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-key bg-key px-3 py-2">
+      <div className="min-w-0 py-1">
+        <p className="text-sm text-fg">{label}</p>
+        <p className="text-sm text-pretty text-muted">{hint}</p>
+      </div>
+      <button
+        type="button"
+        aria-pressed={on}
+        aria-label={label}
+        onClick={onToggle}
+        className={cn(
+          "min-h-11 shrink-0 rounded-lg border px-3 text-sm",
+          on ? "border-fg text-fg" : "border-line text-muted",
+        )}
+      >
+        {on ? "On" : "Off"}
+      </button>
+    </div>
+  );
+}
+
 function SettingsDialog({
   columns,
   onColumns,
@@ -402,6 +470,10 @@ function SettingsDialog({
   saved,
   onReset,
   onClose,
+  alwaysOnTop,
+  startWithWindows,
+  onAlwaysOnTop,
+  onStartWithWindows,
 }: {
   columns: 2 | 3 | 4;
   onColumns: (columns: 2 | 3 | 4) => void;
@@ -409,6 +481,10 @@ function SettingsDialog({
   saved: boolean;
   onReset: () => void;
   onClose: () => void;
+  alwaysOnTop: boolean;
+  startWithWindows: boolean;
+  onAlwaysOnTop: (on: boolean) => void;
+  onStartWithWindows: (on: boolean) => void;
 }) {
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -443,7 +519,8 @@ function SettingsDialog({
           </button>
         </div>
         <p className="mt-2 text-sm text-pretty text-muted">
-          Drag the title to move it. Save keeps the keys on this PC. Reset clears them.
+          Drag the title to move it. Save keeps the keys on this PC. Reset clears them. On Windows the pad sits in
+          the tray, not the taskbar.
         </p>
         <div className="mt-5 flex gap-2">
           {([2, 3, 4] as const).map((count) => (
@@ -460,6 +537,20 @@ function SettingsDialog({
               {count} columns
             </button>
           ))}
+        </div>
+        <div className="mt-3 flex flex-col gap-2">
+          <PrefRow
+            label="Always on top"
+            hint="Stays over the app you are drawing in"
+            on={alwaysOnTop}
+            onToggle={() => onAlwaysOnTop(!alwaysOnTop)}
+          />
+          <PrefRow
+            label="Start with Windows"
+            hint="Opens when you sign in"
+            on={startWithWindows}
+            onToggle={() => onStartWithWindows(!startWithWindows)}
+          />
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
           <button type="button" onClick={onSave} className="min-h-11 rounded-key bg-fg px-3 text-sm text-desk">

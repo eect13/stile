@@ -1,0 +1,12 @@
+{
+  "identifier": "default",
+  "description": "Stile window",
+  "windows": ["*"],
+  "permissions": [
+    "core:default",
+    "allow-press-combo",
+    "allow-hide-window",
+    "allow-set-always-on-top",
+    "allow-set-open-at-login"
+  ]
+}

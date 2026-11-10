@@ -9,6 +9,8 @@ type DeckState = {
   pads: Pad[];
   columns: 2 | 3 | 4;
   armed: boolean;
+  alwaysOnTop: boolean;
+  startWithWindows: boolean;
   editing: boolean;
   selectedId: string | null;
   capture: boolean;
@@ -19,6 +21,8 @@ type DeckState = {
   toggleArmed: () => void;
   toggleEditing: () => void;
   setColumns: (columns: 2 | 3 | 4) => void;
+  setAlwaysOnTop: (on: boolean) => void;
+  setStartWithWindows: (on: boolean) => void;
   setPosition: (position: WidgetPos) => void;
   select: (id: string | null) => void;
   editPad: (id: string) => void;
@@ -89,6 +93,8 @@ export const useDeck = create<DeckState>()(
       pads: blankPads(),
       columns: 2,
       armed: true,
+      alwaysOnTop: true,
+      startWithWindows: false,
       editing: false,
       selectedId: null,
       capture: false,
@@ -108,6 +114,10 @@ export const useDeck = create<DeckState>()(
 
       setColumns: (columns) => set({ columns }),
 
+      setAlwaysOnTop: (on) => set({ alwaysOnTop: on }),
+
+      setStartWithWindows: (on) => set({ startWithWindows: on }),
+
       setPosition: (position) => set({ position }),
 
       select: (id) => set({ selectedId: id, capture: false }),
@@ -124,9 +134,7 @@ export const useDeck = create<DeckState>()(
 
       setText: (id, text) =>
         set((state) => ({
-          pads: state.pads.map((pad) =>
-            pad.id === id ? { ...pad, text: text.slice(0, 48), combo: text.trim() ? null : pad.combo } : pad,
-          ),
+          pads: state.pads.map((pad) => (pad.id === id ? { ...pad, text: text.slice(0, 48) } : pad)),
         })),
 
       addPad: () => {
@@ -182,6 +190,8 @@ export const useDeck = create<DeckState>()(
           capture: false,
           editing: false,
           armed: true,
+          alwaysOnTop: true,
+          startWithWindows: false,
           litId: null,
           lastFace: "",
         }),
@@ -197,6 +207,8 @@ export const useDeck = create<DeckState>()(
           pads: keptPads(saved.pads),
           columns: keptColumns(saved.columns),
           armed: typeof saved.armed === "boolean" ? saved.armed : current.armed,
+          alwaysOnTop: typeof saved.alwaysOnTop === "boolean" ? saved.alwaysOnTop : current.alwaysOnTop,
+          startWithWindows: typeof saved.startWithWindows === "boolean" ? saved.startWithWindows : current.startWithWindows,
           position: keptPosition(saved.position),
         };
       },
@@ -204,6 +216,8 @@ export const useDeck = create<DeckState>()(
         pads: state.pads,
         columns: state.columns,
         armed: state.armed,
+        alwaysOnTop: state.alwaysOnTop,
+        startWithWindows: state.startWithWindows,
         position: state.position,
       }),
     },

@@ -4,7 +4,7 @@ import { a as Plus, i as Power, o as Pencil, r as Settings, t as X } from "../_l
 import { t as clsx } from "../_libs/clsx.mjs";
 import { t as twMerge } from "../_libs/tailwind-merge.mjs";
 import { n as persist, r as create, t as createJSONStorage } from "../_libs/zustand.mjs";
-//#region node_modules/.nitro/vite/services/ssr/assets/routes-BBC2v1MT.js
+//#region node_modules/.nitro/vite/services/ssr/assets/routes-B0K0qOGc.js
 var import_react = /* @__PURE__ */ __toESM(require_react());
 var import_jsx_runtime = require_jsx_runtime();
 function cn(...inputs) {
@@ -162,6 +162,8 @@ var useDeck = create()(persist((set, get) => ({
 	pads: blankPads(),
 	columns: 2,
 	armed: true,
+	alwaysOnTop: true,
+	startWithWindows: false,
 	editing: false,
 	selectedId: null,
 	capture: false,
@@ -176,6 +178,8 @@ var useDeck = create()(persist((set, get) => ({
 		selectedId: state.editing ? null : state.selectedId
 	})),
 	setColumns: (columns) => set({ columns }),
+	setAlwaysOnTop: (on) => set({ alwaysOnTop: on }),
+	setStartWithWindows: (on) => set({ startWithWindows: on }),
 	setPosition: (position) => set({ position }),
 	select: (id) => set({
 		selectedId: id,
@@ -197,8 +201,7 @@ var useDeck = create()(persist((set, get) => ({
 	})),
 	setText: (id, text) => set((state) => ({ pads: state.pads.map((pad) => pad.id === id ? {
 		...pad,
-		text: text.slice(0, 48),
-		combo: text.trim() ? null : pad.combo
+		text: text.slice(0, 48)
 	} : pad) })),
 	addPad: () => {
 		const pads = get().pads;
@@ -250,6 +253,8 @@ var useDeck = create()(persist((set, get) => ({
 		capture: false,
 		editing: false,
 		armed: true,
+		alwaysOnTop: true,
+		startWithWindows: false,
 		litId: null,
 		lastFace: ""
 	})
@@ -264,6 +269,8 @@ var useDeck = create()(persist((set, get) => ({
 			pads: keptPads(saved.pads),
 			columns: keptColumns(saved.columns),
 			armed: typeof saved.armed === "boolean" ? saved.armed : current.armed,
+			alwaysOnTop: typeof saved.alwaysOnTop === "boolean" ? saved.alwaysOnTop : current.alwaysOnTop,
+			startWithWindows: typeof saved.startWithWindows === "boolean" ? saved.startWithWindows : current.startWithWindows,
 			position: keptPosition(saved.position)
 		};
 	},
@@ -271,9 +278,37 @@ var useDeck = create()(persist((set, get) => ({
 		pads: state.pads,
 		columns: state.columns,
 		armed: state.armed,
+		alwaysOnTop: state.alwaysOnTop,
+		startWithWindows: state.startWithWindows,
 		position: state.position
 	})
 }));
+function internals() {
+	if (typeof window === "undefined") return void 0;
+	return window.__TAURI_INTERNALS__;
+}
+function inDesktopApp() {
+	return typeof document !== "undefined" && document.documentElement.classList.contains("stile-app");
+}
+/** Presses the shortcut in the app that was focused. No-op in the browser preview. */
+function sendCombo(combo) {
+	if (!combo) return;
+	const bridge = internals();
+	if (!bridge?.invoke) return;
+	bridge.invoke("press_combo", { combo }).catch(() => {});
+}
+function hideDesktop() {
+	const bridge = internals();
+	if (!bridge?.invoke) return;
+	bridge.invoke("hide_window").catch(() => {});
+}
+/** Applies the window switches. No-op in the browser preview. */
+function applyWindow(alwaysOnTop, startWithWindows) {
+	const bridge = internals();
+	if (!bridge?.invoke) return;
+	bridge.invoke("set_always_on_top", { on: alwaysOnTop }).catch(() => {});
+	bridge.invoke("set_open_at_login", { on: startWithWindows }).catch(() => {});
+}
 function clampPos(x, y, width) {
 	const maxX = Math.max(8, window.innerWidth - width - 8);
 	const maxY = Math.max(8, window.innerHeight - 72);
@@ -286,6 +321,8 @@ function DeckApp() {
 	const pads = useDeck((state) => state.pads);
 	const columns = useDeck((state) => state.columns);
 	const armed = useDeck((state) => state.armed);
+	const alwaysOnTop = useDeck((state) => state.alwaysOnTop);
+	const startWithWindows = useDeck((state) => state.startWithWindows);
 	const editing = useDeck((state) => state.editing);
 	const selectedId = useDeck((state) => state.selectedId);
 	const capture = useDeck((state) => state.capture);
@@ -295,6 +332,8 @@ function DeckApp() {
 	const toggleArmed = useDeck((state) => state.toggleArmed);
 	const toggleEditing = useDeck((state) => state.toggleEditing);
 	const setColumns = useDeck((state) => state.setColumns);
+	const setAlwaysOnTop = useDeck((state) => state.setAlwaysOnTop);
+	const setStartWithWindows = useDeck((state) => state.setStartWithWindows);
 	const setCapture = useDeck((state) => state.setCapture);
 	const setCombo = useDeck((state) => state.setCombo);
 	const setText = useDeck((state) => state.setText);
@@ -316,7 +355,9 @@ function DeckApp() {
 	(0, import_react.useEffect)(() => {
 		const run = async () => {
 			await useDeck.persist.rehydrate();
-			const spot = useDeck.getState().position;
+			const state = useDeck.getState();
+			applyWindow(state.alwaysOnTop, state.startWithWindows);
+			const spot = state.position;
 			const panel = panelRef.current;
 			if (!spot || !panel) return;
 			setPosition(clampPos(spot.x, spot.y, panel.offsetWidth));
@@ -364,12 +405,13 @@ function DeckApp() {
 		setSaved(true);
 		window.setTimeout(() => setSaved(false), 1600);
 	};
+	const native = inDesktopApp();
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "min-h-dvh bg-desk text-fg",
+		className: cn(native ? "h-full bg-surface text-fg" : "min-h-dvh bg-desk text-fg"),
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			ref: panelRef,
-			className: "widget fixed z-20 flex flex-col overflow-y-auto rounded-panel p-2",
-			style: position ? {
+			className: cn("widget z-20 flex flex-col overflow-y-auto rounded-panel p-2", native ? "relative h-full w-full" : "fixed"),
+			style: native ? void 0 : position ? {
 				left: position.x,
 				top: position.y
 			} : {
@@ -380,7 +422,9 @@ function DeckApp() {
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					"aria-label": "Drag",
+					"data-tauri-drag-region": native ? true : void 0,
 					onPointerDown: (event) => {
+						if (native) return;
 						const panel = panelRef.current;
 						if (!panel) return;
 						const rect = panel.getBoundingClientRect();
@@ -398,7 +442,7 @@ function DeckApp() {
 					onPointerUp: () => {
 						dragRef.current = null;
 					},
-					className: "flex min-h-11 cursor-grab touch-none items-center gap-2 rounded-key pr-36 pl-2 active:cursor-grabbing",
+					className: cn("flex min-h-11 items-center gap-2 rounded-key pl-2", native ? "cursor-default pr-48" : "cursor-grab touch-none pr-36 active:cursor-grabbing"),
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StileMark, { className: "size-4 shrink-0 text-fg" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "text-sm font-medium tracking-tight",
 						children: "Stile"
@@ -435,6 +479,14 @@ function DeckApp() {
 								className: "size-4",
 								strokeWidth: 1.75
 							})
+						}),
+						native && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconButton, {
+							label: "Hide",
+							onClick: hideDesktop,
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, {
+								className: "size-4",
+								strokeWidth: 1.75
+							})
 						})
 					]
 				}),
@@ -460,7 +512,9 @@ function DeckApp() {
 									editPad(pad.id);
 									return;
 								}
+								if (!armed) return;
 								press(pad.id);
+								sendCombo(pad.combo);
 							},
 							className: cn("grid min-h-14 w-full place-items-center rounded-key border px-2 text-center text-sm text-fg transition-colors", "focus-visible:outline-none", litId === pad.id ? "border-fg bg-key-2" : "border-line bg-key hover:bg-key-2", editing && pad.id === selectedId && "border-fg", capture && pad.id === selectedId && "listen"),
 							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -513,9 +567,20 @@ function DeckApp() {
 			saved,
 			onReset: () => {
 				reset();
+				applyWindow(true, false);
 				setSettingsOpen(false);
 			},
-			onClose: () => setSettingsOpen(false)
+			onClose: () => setSettingsOpen(false),
+			alwaysOnTop,
+			startWithWindows,
+			onAlwaysOnTop: (on) => {
+				setAlwaysOnTop(on);
+				applyWindow(on, useDeck.getState().startWithWindows);
+			},
+			onStartWithWindows: (on) => {
+				setStartWithWindows(on);
+				applyWindow(useDeck.getState().alwaysOnTop, on);
+			}
 		})]
 	});
 }
@@ -559,6 +624,10 @@ function Editor({ pad, capture, atStart, atEnd, canRemove, onCapture, onText, on
 				className: "text-sm font-medium leading-none",
 				children: shown
 			}),
+			pad.combo && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "text-sm text-muted",
+				children: ["Presses ", formatCombo(pad.combo)]
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "flex flex-wrap gap-2",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -581,7 +650,7 @@ function Editor({ pad, capture, atStart, atEnd, canRemove, onCapture, onText, on
 				className: "flex flex-col gap-2 text-sm",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "text-muted",
-					children: "Or type the button"
+					children: "Label"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 					value: pad.text,
 					maxLength: 48,
@@ -622,7 +691,29 @@ function Editor({ pad, capture, atStart, atEnd, canRemove, onCapture, onText, on
 		]
 	});
 }
-function SettingsDialog({ columns, onColumns, onSave, saved, onReset, onClose }) {
+function PrefRow({ label, hint, on, onToggle }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "flex items-center justify-between gap-3 rounded-key bg-key px-3 py-2",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "min-w-0 py-1",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-sm text-fg",
+				children: label
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-sm text-pretty text-muted",
+				children: hint
+			})]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			"aria-pressed": on,
+			"aria-label": label,
+			onClick: onToggle,
+			className: cn("min-h-11 shrink-0 rounded-lg border px-3 text-sm", on ? "border-fg text-fg" : "border-line text-muted"),
+			children: on ? "On" : "Off"
+		})]
+	});
+}
+function SettingsDialog({ columns, onColumns, onSave, saved, onReset, onClose, alwaysOnTop, startWithWindows, onAlwaysOnTop, onStartWithWindows }) {
 	const [confirmReset, setConfirmReset] = (0, import_react.useState)(false);
 	(0, import_react.useEffect)(() => {
 		const onKey = (event) => {
@@ -657,7 +748,7 @@ function SettingsDialog({ columns, onColumns, onSave, saved, onReset, onClose })
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "mt-2 text-sm text-pretty text-muted",
-					children: "Drag the title to move it. Save keeps the keys on this PC. Reset clears them."
+					children: "Drag the title to move it. Save keeps the keys on this PC. Reset clears them. On Windows the pad sits in the tray, not the taskbar."
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "mt-5 flex gap-2",
@@ -672,6 +763,20 @@ function SettingsDialog({ columns, onColumns, onSave, saved, onReset, onClose })
 						className: cn("min-h-11 flex-1 rounded-lg border text-sm", columns === count ? "border-fg text-fg" : "border-line text-muted"),
 						children: [count, " columns"]
 					}, count))
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "mt-3 flex flex-col gap-2",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PrefRow, {
+						label: "Always on top",
+						hint: "Stays over the app you are drawing in",
+						on: alwaysOnTop,
+						onToggle: () => onAlwaysOnTop(!alwaysOnTop)
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PrefRow, {
+						label: "Start with Windows",
+						hint: "Opens when you sign in",
+						on: startWithWindows,
+						onToggle: () => onStartWithWindows(!startWithWindows)
+					})]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "mt-4 flex flex-wrap gap-2",

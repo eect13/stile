@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source ".";
 
 @theme {
   --font-sans: "Segoe UI Variable", "Segoe UI", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
@@ -55,6 +56,23 @@
   max-height: calc(100dvh - 1rem);
   background: var(--color-surface);
   box-shadow: var(--shadow-widget);
+}
+
+html.stile-app,
+html.stile-app body,
+html.stile-app #root {
+  background: var(--color-surface);
+  height: 100%;
+  min-height: 100%;
+  overflow: hidden;
+}
+
+html.stile-app .widget {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 @keyframes key-listen {
