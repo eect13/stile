@@ -75,6 +75,19 @@ html.stile-app .widget {
   box-shadow: none;
 }
 
+.pad-menu {
+  position: fixed;
+  z-index: 50;
+  margin: 0;
+  min-width: 11rem;
+  padding: 0.25rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-key);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  box-shadow: var(--shadow-widget);
+}
+
 [data-tauri-drag-region] {
   user-select: none;
   -webkit-user-select: none;

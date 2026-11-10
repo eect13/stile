@@ -1,12 +1,13 @@
 import { i as __toESM } from "../_runtime.mjs";
-import { K as require_react, b as require_jsx_runtime } from "../_libs/@tanstack/react-router+[...].mjs";
-import { a as Plus, i as Power, o as Pencil, r as Settings, t as X } from "../_libs/lucide-react.mjs";
+import { d as require_react_dom, q as require_react, x as require_jsx_runtime } from "../_libs/@tanstack/react-router+[...].mjs";
+import { a as Plus, i as Power, o as Pencil, r as Settings, s as Minus, t as X } from "../_libs/lucide-react.mjs";
 import { t as clsx } from "../_libs/clsx.mjs";
 import { t as twMerge } from "../_libs/tailwind-merge.mjs";
 import { n as persist, r as create, t as createJSONStorage } from "../_libs/zustand.mjs";
-//#region node_modules/.nitro/vite/services/ssr/assets/routes-CEXCWD36.js
+//#region node_modules/.nitro/vite/services/ssr/assets/routes-SvunaSQb.js
 var import_react = /* @__PURE__ */ __toESM(require_react());
 var import_jsx_runtime = require_jsx_runtime();
+var import_react_dom = require_react_dom();
 function cn(...inputs) {
 	return twMerge(clsx(inputs));
 }
@@ -373,11 +374,14 @@ function DeckApp() {
 	const position = useDeck((state) => state.position);
 	const setPosition = useDeck((state) => state.setPosition);
 	const editPad = useDeck((state) => state.editPad);
+	const select = useDeck((state) => state.select);
 	const [settingsOpen, setSettingsOpen] = (0, import_react.useState)(false);
 	const [saved, setSaved] = (0, import_react.useState)(false);
+	const [menu, setMenu] = (0, import_react.useState)(null);
 	const settingsRef = (0, import_react.useRef)(false);
 	settingsRef.current = settingsOpen;
 	const panelRef = (0, import_react.useRef)(null);
+	const menuRef = (0, import_react.useRef)(null);
 	const dragRef = (0, import_react.useRef)(null);
 	const selected = pads.find((pad) => pad.id === selectedId) ?? null;
 	(0, import_react.useEffect)(() => {
@@ -435,6 +439,31 @@ function DeckApp() {
 	};
 	const native = inDesktopApp();
 	(0, import_react.useLayoutEffect)(() => {
+		const node = menuRef.current;
+		if (!menu || !node) return;
+		const box = node.getBoundingClientRect();
+		const left = Math.min(Math.max(8, menu.x), Math.max(8, window.innerWidth - box.width - 8));
+		const top = menu.y + box.height > window.innerHeight - 8 ? Math.max(8, menu.y - box.height) : menu.y;
+		node.style.left = `${left}px`;
+		node.style.top = `${top}px`;
+	}, [menu]);
+	(0, import_react.useEffect)(() => {
+		if (!menu) return;
+		const onPointer = (event) => {
+			if (menuRef.current?.contains(event.target)) return;
+			setMenu(null);
+		};
+		const onKey = (event) => {
+			if (event.code === "Escape") setMenu(null);
+		};
+		window.addEventListener("pointerdown", onPointer);
+		window.addEventListener("keydown", onKey);
+		return () => {
+			window.removeEventListener("pointerdown", onPointer);
+			window.removeEventListener("keydown", onKey);
+		};
+	}, [menu]);
+	(0, import_react.useLayoutEffect)(() => {
 		if (!native) return;
 		const panel = panelRef.current;
 		if (!panel) return;
@@ -461,211 +490,391 @@ function DeckApp() {
 	]);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: cn(native ? "bg-surface text-fg" : "min-h-dvh bg-desk text-fg"),
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			ref: panelRef,
-			"data-tauri-drag-region": native ? true : void 0,
-			onPointerDown: (event) => {
-				if (isControl(event.target)) return;
-				if (native) {
-					startDrag();
-					return;
-				}
-				const panel = panelRef.current;
-				if (!panel) return;
-				const rect = panel.getBoundingClientRect();
-				dragRef.current = {
-					dx: event.clientX - rect.left,
-					dy: event.clientY - rect.top
-				};
-				setPosition(clampPos(rect.left, rect.top, rect.width));
-				event.currentTarget.setPointerCapture(event.pointerId);
-			},
-			onPointerMove: (event) => {
-				if (!dragRef.current || !panelRef.current) return;
-				setPosition(clampPos(event.clientX - dragRef.current.dx, event.clientY - dragRef.current.dy, panelRef.current.offsetWidth));
-			},
-			onPointerUp: () => {
-				dragRef.current = null;
-			},
-			className: cn("widget z-20 flex cursor-grab flex-col rounded-panel p-2 touch-none active:cursor-grabbing", native ? "relative overflow-hidden" : "fixed overflow-y-auto"),
-			style: native ? { width: nativeWidth(columns) } : position ? {
-				left: position.x,
-				top: position.y
-			} : {
-				left: "50%",
-				top: 24,
-				transform: "translateX(-50%)"
-			},
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					"aria-label": "Drag",
-					"data-tauri-drag-region": native ? true : void 0,
-					className: cn("flex min-h-11 items-center gap-2 rounded-key pl-2", native ? "pr-48" : "pr-36"),
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StileMark, { className: "pointer-events-none size-5 shrink-0 text-fg" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "pointer-events-none text-sm font-medium tracking-tight",
-						children: "Stile"
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "absolute top-2 right-2 z-10 flex",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconButton, {
-							label: editing ? "Done editing" : "Edit keys",
-							pressed: editing,
-							onClick: toggleEditing,
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, {
-								className: "size-4",
-								strokeWidth: 1.75
-							})
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconButton, {
-							label: "Settings",
-							onClick: () => {
-								setCapture(false);
-								setSettingsOpen(true);
-							},
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Settings, {
-								className: "size-4",
-								strokeWidth: 1.75
-							})
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconButton, {
-							label: armed ? "Turn pad off" : "Turn pad on",
-							pressed: armed,
-							onClick: toggleArmed,
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Power, {
-								className: "size-4",
-								strokeWidth: 1.75
-							})
-						}),
-						native && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconButton, {
-							label: "Minimize",
-							onClick: hideDesktop,
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, {
-								className: "size-4",
-								strokeWidth: 1.75
-							})
-						})
-					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "sr-only",
-					"aria-live": "polite",
-					children: lastFace ? `Pressed ${lastFace}` : ""
-				}),
-				!(settingsOpen && native) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-					editing && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "px-2 pb-2 text-sm text-muted",
-						children: "Press the shortcut for this key."
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: cn("grid gap-2", columns === 2 && "grid-cols-2", columns === 3 && (native ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-3"), columns === 4 && (native ? "grid-cols-4" : "grid-cols-2 sm:grid-cols-4"), !armed && "opacity-40"),
-						children: pads.map((pad) => {
-							const shown = face(pad);
-							return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								"aria-pressed": editing && pad.id === selectedId,
-								"aria-label": shown || "Blank",
-								onClick: () => {
-									if (editing || !shown) {
-										editPad(pad.id);
-										return;
-									}
-									if (!armed) return;
-									press(pad.id);
-									sendCombo(pad.combo);
-								},
-								className: cn("grid min-h-14 w-full place-items-center rounded-key border px-2 text-center text-sm text-fg transition-colors", "focus-visible:outline-none", litId === pad.id ? "border-fg bg-key-2" : "border-line bg-key hover:bg-key-2", editing && pad.id === selectedId && "border-fg", capture && pad.id === selectedId && "listen"),
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "key-face",
-									children: shown
-								})
-							}, pad.id);
-						})
-					}),
-					editing && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "mt-3 flex gap-2",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							onClick: addPad,
-							disabled: pads.length >= 32,
-							className: "flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-key border border-dashed border-line text-sm text-muted enabled:hover:border-fg enabled:hover:text-fg disabled:opacity-40",
-							children: pads.length >= 32 ? `32 max` : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, {
-								className: "size-4",
-								strokeWidth: 1.75,
-								"aria-hidden": "true"
-							}), "Add"] })
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							onClick: save,
-							"aria-live": "polite",
-							className: "min-h-11 flex-1 rounded-key border border-line text-sm text-muted hover:border-fg hover:text-fg",
-							children: saved ? "Saved" : "Save"
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				ref: panelRef,
+				"data-tauri-drag-region": native ? true : void 0,
+				onPointerDown: (event) => {
+					if (event.button !== 0 || isControl(event.target)) return;
+					if (native) {
+						startDrag();
+						return;
+					}
+					const panel = panelRef.current;
+					if (!panel) return;
+					const rect = panel.getBoundingClientRect();
+					dragRef.current = {
+						dx: event.clientX - rect.left,
+						dy: event.clientY - rect.top
+					};
+					setPosition(clampPos(rect.left, rect.top, rect.width));
+					event.currentTarget.setPointerCapture(event.pointerId);
+				},
+				onPointerMove: (event) => {
+					if (!dragRef.current || !panelRef.current) return;
+					setPosition(clampPos(event.clientX - dragRef.current.dx, event.clientY - dragRef.current.dy, panelRef.current.offsetWidth));
+				},
+				onPointerUp: () => {
+					dragRef.current = null;
+				},
+				onContextMenu: (event) => {
+					if (event.target instanceof Element && event.target.closest("input, textarea, [data-key]")) return;
+					event.preventDefault();
+					setMenu({
+						x: event.clientX,
+						y: event.clientY,
+						padId: null
+					});
+				},
+				className: cn("widget z-20 flex cursor-grab flex-col rounded-panel p-2 touch-none active:cursor-grabbing", native ? "relative overflow-hidden" : "fixed overflow-y-auto"),
+				style: native ? { width: nativeWidth(columns) } : position ? {
+					left: position.x,
+					top: position.y
+				} : {
+					left: "50%",
+					top: 24,
+					transform: "translateX(-50%)"
+				},
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						"aria-label": "Drag",
+						"data-tauri-drag-region": native ? true : void 0,
+						className: cn("flex min-h-11 items-center gap-2 rounded-key pl-2", native ? "pr-48" : "pr-36"),
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StileMark, { className: "pointer-events-none size-5 shrink-0 text-fg" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "pointer-events-none text-sm font-medium tracking-tight",
+							children: "Stile"
 						})]
 					}),
-					editing && selected && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Editor, {
-						pad: selected,
-						capture,
-						atStart: pads[0]?.id === selected.id,
-						atEnd: pads[pads.length - 1]?.id === selected.id,
-						canRemove: pads.length > 1,
-						onCapture: () => setCapture(!capture),
-						onText: (value) => setText(selected.id, value),
-						onClear: () => {
-							setCombo(selected.id, null);
-							setText(selected.id, "");
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "absolute top-2 right-2 z-10 flex",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconButton, {
+								label: editing ? "Done editing" : "Edit keys",
+								pressed: editing,
+								onClick: toggleEditing,
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, {
+									className: "size-4",
+									strokeWidth: 1.75
+								})
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconButton, {
+								label: "Settings",
+								onClick: () => {
+									setMenu(null);
+									setCapture(false);
+									setSettingsOpen(true);
+								},
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Settings, {
+									className: "size-4",
+									strokeWidth: 1.75
+								})
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconButton, {
+								label: armed ? "Turn pad off" : "Turn pad on",
+								pressed: armed,
+								onClick: toggleArmed,
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Power, {
+									className: "size-4",
+									strokeWidth: 1.75
+								})
+							}),
+							native && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconButton, {
+								label: "Minimize",
+								onClick: hideDesktop,
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, {
+									className: "size-4",
+									strokeWidth: 1.75
+								})
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "sr-only",
+						"aria-live": "polite",
+						children: lastFace ? `Pressed ${lastFace}` : ""
+					}),
+					!(settingsOpen && native) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+						editing && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "px-2 pb-2 text-sm text-muted",
+							children: "Press the shortcut for this key."
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: cn("grid gap-2", columns === 2 && "grid-cols-2", columns === 3 && (native ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-3"), columns === 4 && (native ? "grid-cols-4" : "grid-cols-2 sm:grid-cols-4"), !armed && "opacity-40"),
+							children: pads.map((pad) => {
+								const shown = face(pad);
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									"data-key": true,
+									"aria-pressed": editing && pad.id === selectedId,
+									"aria-label": shown || "Blank",
+									onContextMenu: (event) => {
+										event.preventDefault();
+										event.stopPropagation();
+										select(pad.id);
+										setMenu({
+											x: event.clientX,
+											y: event.clientY,
+											padId: pad.id
+										});
+									},
+									onClick: () => {
+										if (editing || !shown) {
+											editPad(pad.id);
+											return;
+										}
+										if (!armed) return;
+										press(pad.id);
+										sendCombo(pad.combo);
+									},
+									className: cn("grid min-h-14 w-full place-items-center rounded-key border px-2 text-center text-sm text-fg transition-colors", "focus-visible:outline-none", litId === pad.id ? "border-fg bg-key-2" : "border-line bg-key hover:bg-key-2", editing && pad.id === selectedId && "border-fg", menu?.padId === pad.id && "border-fg", capture && pad.id === selectedId && "listen"),
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "key-face",
+										children: shown
+									})
+								}, pad.id);
+							})
+						}),
+						editing && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "mt-3 flex gap-2",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex min-h-11 flex-[1.4] overflow-hidden rounded-key border border-dashed border-line",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: addPad,
+									disabled: pads.length >= 32,
+									className: "flex flex-1 items-center justify-center gap-1.5 text-sm whitespace-nowrap text-muted enabled:hover:bg-key enabled:hover:text-fg disabled:opacity-40",
+									children: pads.length >= 32 ? `32 max` : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, {
+										className: "size-4",
+										strokeWidth: 1.75,
+										"aria-hidden": "true"
+									}), "Add"] })
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									onClick: () => {
+										if (selectedId) removePad(selectedId);
+									},
+									disabled: !selectedId || pads.length <= 1,
+									className: "flex flex-1 items-center justify-center gap-1.5 border-l border-dashed border-line text-sm whitespace-nowrap text-muted enabled:hover:bg-key enabled:hover:text-fg disabled:opacity-40",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Minus, {
+										className: "size-4",
+										strokeWidth: 1.75,
+										"aria-hidden": "true"
+									}), "Remove"]
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: save,
+								"aria-live": "polite",
+								className: "min-h-11 flex-1 rounded-key bg-fg text-sm text-desk",
+								children: saved ? "Saved" : "Save"
+							})]
+						}),
+						editing && selected && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Editor, {
+							pad: selected,
+							capture,
+							atStart: pads[0]?.id === selected.id,
+							atEnd: pads[pads.length - 1]?.id === selected.id,
+							onCapture: () => setCapture(!capture),
+							onText: (value) => setText(selected.id, value),
+							onClear: () => {
+								setCombo(selected.id, null);
+								setText(selected.id, "");
+							},
+							onMove: (dir) => movePad(selected.id, dir)
+						})
+					] }),
+					settingsOpen && native && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsDialog, {
+						embedded: true,
+						columns,
+						onColumns: setColumns,
+						onSave: save,
+						saved,
+						onReset: () => {
+							reset();
+							applyWindow(true, false);
+							setSettingsOpen(false);
 						},
-						onRemove: () => removePad(selected.id),
-						onMove: (dir) => movePad(selected.id, dir)
+						onClose: () => setSettingsOpen(false),
+						onQuit: quitDesktop,
+						alwaysOnTop,
+						startWithWindows,
+						onAlwaysOnTop: (on) => {
+							setAlwaysOnTop(on);
+							applyWindow(on, useDeck.getState().startWithWindows);
+						},
+						onStartWithWindows: (on) => {
+							setStartWithWindows(on);
+							applyWindow(useDeck.getState().alwaysOnTop, on);
+						}
 					})
-				] }),
-				settingsOpen && native && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsDialog, {
-					embedded: true,
-					columns,
-					onColumns: setColumns,
-					onSave: save,
-					saved,
-					onReset: () => {
-						reset();
-						applyWindow(true, false);
-						setSettingsOpen(false);
-					},
-					onClose: () => setSettingsOpen(false),
-					onQuit: quitDesktop,
-					alwaysOnTop,
-					startWithWindows,
-					onAlwaysOnTop: (on) => {
-						setAlwaysOnTop(on);
-						applyWindow(on, useDeck.getState().startWithWindows);
-					},
-					onStartWithWindows: (on) => {
-						setStartWithWindows(on);
-						applyWindow(useDeck.getState().alwaysOnTop, on);
-					}
-				})
-			]
-		}), settingsOpen && !native && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsDialog, {
-			columns,
-			onColumns: setColumns,
-			onSave: save,
-			saved,
-			onReset: () => {
-				reset();
-				applyWindow(true, false);
-				setSettingsOpen(false);
-			},
-			onClose: () => setSettingsOpen(false),
-			alwaysOnTop,
-			startWithWindows,
-			onAlwaysOnTop: (on) => {
-				setAlwaysOnTop(on);
-				applyWindow(on, useDeck.getState().startWithWindows);
-			},
-			onStartWithWindows: (on) => {
-				setStartWithWindows(on);
-				applyWindow(useDeck.getState().alwaysOnTop, on);
-			}
-		})]
+				]
+			}),
+			settingsOpen && !native && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsDialog, {
+				columns,
+				onColumns: setColumns,
+				onSave: save,
+				saved,
+				onReset: () => {
+					reset();
+					applyWindow(true, false);
+					setSettingsOpen(false);
+				},
+				onClose: () => setSettingsOpen(false),
+				alwaysOnTop,
+				startWithWindows,
+				onAlwaysOnTop: (on) => {
+					setAlwaysOnTop(on);
+					applyWindow(on, useDeck.getState().startWithWindows);
+				},
+				onStartWithWindows: (on) => {
+					setStartWithWindows(on);
+					applyWindow(useDeck.getState().alwaysOnTop, on);
+				}
+			}),
+			menu && (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PadMenu, {
+				menuRef,
+				x: menu.x,
+				y: menu.y,
+				pad: pads.find((pad) => pad.id === menu.padId) ?? null,
+				index: pads.findIndex((pad) => pad.id === menu.padId),
+				count: pads.length,
+				editing,
+				armed,
+				onEdit: () => {
+					const id = menu.padId;
+					setMenu(null);
+					if (!id) return;
+					editPad(id);
+					setCapture(false);
+				},
+				onRecord: () => {
+					const id = menu.padId;
+					setMenu(null);
+					if (id) editPad(id);
+				},
+				onClear: () => {
+					const id = menu.padId;
+					setMenu(null);
+					if (!id) return;
+					setCombo(id, null);
+					setText(id, "");
+				},
+				onMove: (dir) => {
+					const id = menu.padId;
+					setMenu(null);
+					if (id) movePad(id, dir);
+				},
+				onAdd: () => {
+					setMenu(null);
+					addPad();
+				},
+				onRemove: () => {
+					const id = menu.padId;
+					setMenu(null);
+					if (id) removePad(id);
+				},
+				onToggleEdit: () => {
+					setMenu(null);
+					toggleEditing();
+				},
+				onSettings: () => {
+					setMenu(null);
+					setCapture(false);
+					setSettingsOpen(true);
+				},
+				onToggleArmed: () => {
+					setMenu(null);
+					toggleArmed();
+				}
+			}), document.body)
+		]
+	});
+}
+function MenuItem({ label, disabled, onClick }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		role: "menuitem",
+		disabled,
+		onClick,
+		className: "flex min-h-9 w-full items-center rounded-key px-3 text-left text-sm enabled:hover:bg-key disabled:opacity-40",
+		children: label
+	});
+}
+function PadMenu({ menuRef, x, y, pad, index, count, editing, armed, onEdit, onRecord, onClear, onMove, onAdd, onRemove, onToggleEdit, onSettings, onToggleArmed }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		ref: menuRef,
+		role: "menu",
+		"aria-label": pad ? face(pad) || "Blank" : "Stile",
+		className: "pad-menu",
+		style: {
+			left: x,
+			top: y
+		},
+		onContextMenu: (event) => event.preventDefault(),
+		children: pad ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuItem, {
+				label: "Edit",
+				onClick: onEdit
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuItem, {
+				label: "Record",
+				onClick: onRecord
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuItem, {
+				label: "Clear",
+				onClick: onClear
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "my-1 h-px bg-line",
+				role: "separator"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuItem, {
+				label: "Move earlier",
+				disabled: index <= 0,
+				onClick: () => onMove(-1)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuItem, {
+				label: "Move later",
+				disabled: index < 0 || index >= count - 1,
+				onClick: () => onMove(1)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "my-1 h-px bg-line",
+				role: "separator"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuItem, {
+				label: "Add",
+				disabled: count >= 32,
+				onClick: onAdd
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuItem, {
+				label: "Remove",
+				disabled: count <= 1,
+				onClick: onRemove
+			})
+		] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuItem, {
+				label: "Add key",
+				disabled: count >= 32,
+				onClick: onAdd
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuItem, {
+				label: editing ? "Done editing" : "Edit keys",
+				onClick: onToggleEdit
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuItem, {
+				label: "Settings",
+				onClick: onSettings
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "my-1 h-px bg-line",
+				role: "separator"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuItem, {
+				label: armed ? "Turn pad off" : "Turn pad on",
+				onClick: onToggleArmed
+			})
+		] })
 	});
 }
 function IconButton({ label, onClick, pressed, children }) {
@@ -699,7 +908,7 @@ function StileMark({ className }) {
 		})]
 	});
 }
-function Editor({ pad, capture, atStart, atEnd, canRemove, onCapture, onText, onClear, onRemove, onMove }) {
+function Editor({ pad, capture, atStart, atEnd, onCapture, onText, onClear, onMove }) {
 	const shown = face(pad) || "Blank";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "mt-2 flex flex-col gap-3 rounded-key bg-key p-3",
@@ -748,29 +957,19 @@ function Editor({ pad, capture, atStart, atEnd, canRemove, onCapture, onText, on
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "flex flex-wrap gap-2",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						disabled: atStart,
-						onClick: () => onMove(-1),
-						className: "min-h-11 rounded-lg border border-line px-3 text-sm disabled:opacity-40",
-						children: "Move left"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						disabled: atEnd,
-						onClick: () => onMove(1),
-						className: "min-h-11 rounded-lg border border-line px-3 text-sm disabled:opacity-40",
-						children: "Move right"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						disabled: !canRemove,
-						onClick: onRemove,
-						className: "min-h-11 rounded-lg border border-line px-3 text-sm text-muted disabled:opacity-40",
-						children: "Remove"
-					})
-				]
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					disabled: atStart,
+					onClick: () => onMove(-1),
+					className: "min-h-11 rounded-lg border border-line px-3 text-sm disabled:opacity-40",
+					children: "Move left"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					disabled: atEnd,
+					onClick: () => onMove(1),
+					className: "min-h-11 rounded-lg border border-line px-3 text-sm disabled:opacity-40",
+					children: "Move right"
+				})]
 			})
 		]
 	});
@@ -832,7 +1031,7 @@ function SettingsDialog({ embedded = false, columns, onColumns, onSave, saved, o
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "mt-2 text-sm text-pretty text-muted",
-					children: "Drag anywhere that is not a key. Save keeps the keys on this PC. Reset clears them."
+					children: "Drag anywhere that is not a key. Right-click a key to edit, clear, or remove it."
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "mt-5 flex gap-2",

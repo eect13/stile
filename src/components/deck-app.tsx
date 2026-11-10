@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Pencil, Plus, Power, Settings, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
+import { Minus, Pencil, Plus, Power, Settings, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { face, MAX_PADS, type Pad } from "@/lib/deck-data";
 import { useDeck, type WidgetPos } from "@/lib/deck-store";
@@ -53,12 +54,15 @@ export function DeckApp() {
   const position = useDeck((state) => state.position);
   const setPosition = useDeck((state) => state.setPosition);
   const editPad = useDeck((state) => state.editPad);
+  const select = useDeck((state) => state.select);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number; padId: string | null } | null>(null);
   const settingsRef = useRef(false);
   settingsRef.current = settingsOpen;
   const panelRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ dx: number; dy: number } | null>(null);
   const selected = pads.find((pad) => pad.id === selectedId) ?? null;
 
@@ -123,6 +127,36 @@ export function DeckApp() {
   const native = inDesktopApp();
 
   useLayoutEffect(() => {
+    const node = menuRef.current;
+    if (!menu || !node) return;
+    const box = node.getBoundingClientRect();
+    const left = Math.min(Math.max(8, menu.x), Math.max(8, window.innerWidth - box.width - 8));
+    const top =
+      menu.y + box.height > window.innerHeight - 8
+        ? Math.max(8, menu.y - box.height)
+        : menu.y;
+    node.style.left = `${left}px`;
+    node.style.top = `${top}px`;
+  }, [menu]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const onPointer = (event: PointerEvent) => {
+      if (menuRef.current?.contains(event.target as Node)) return;
+      setMenu(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code === "Escape") setMenu(null);
+    };
+    window.addEventListener("pointerdown", onPointer);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menu]);
+
+  useLayoutEffect(() => {
     if (!native) return;
     const panel = panelRef.current;
     if (!panel) return;
@@ -147,7 +181,7 @@ export function DeckApp() {
         ref={panelRef}
         data-tauri-drag-region={native ? true : undefined}
         onPointerDown={(event) => {
-          if (isControl(event.target)) return;
+          if (event.button !== 0 || isControl(event.target)) return;
           if (native) {
             startDrag();
             return;
@@ -171,6 +205,11 @@ export function DeckApp() {
         }}
         onPointerUp={() => {
           dragRef.current = null;
+        }}
+        onContextMenu={(event) => {
+          if (event.target instanceof Element && event.target.closest("input, textarea, [data-key]")) return;
+          event.preventDefault();
+          setMenu({ x: event.clientX, y: event.clientY, padId: null });
         }}
         className={cn(
           "widget z-20 flex cursor-grab flex-col rounded-panel p-2 touch-none active:cursor-grabbing",
@@ -204,6 +243,7 @@ export function DeckApp() {
           <IconButton
             label="Settings"
             onClick={() => {
+              setMenu(null);
               setCapture(false);
               setSettingsOpen(true);
             }}
@@ -243,8 +283,15 @@ export function DeckApp() {
               <button
                 key={pad.id}
                 type="button"
+                data-key
                 aria-pressed={editing && pad.id === selectedId}
                 aria-label={shown || "Blank"}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  select(pad.id);
+                  setMenu({ x: event.clientX, y: event.clientY, padId: pad.id });
+                }}
                 onClick={() => {
                   if (editing || !shown) {
                     editPad(pad.id);
@@ -259,6 +306,7 @@ export function DeckApp() {
                   "focus-visible:outline-none",
                   litId === pad.id ? "border-fg bg-key-2" : "border-line bg-key hover:bg-key-2",
                   editing && pad.id === selectedId && "border-fg",
+                  menu?.padId === pad.id && "border-fg",
                   capture && pad.id === selectedId && "listen",
                 )}
               >
@@ -270,26 +318,39 @@ export function DeckApp() {
 
         {editing && (
           <div className="mt-3 flex gap-2">
-            <button
-              type="button"
-              onClick={addPad}
-              disabled={pads.length >= MAX_PADS}
-              className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-key border border-dashed border-line text-sm text-muted enabled:hover:border-fg enabled:hover:text-fg disabled:opacity-40"
-            >
-              {pads.length >= MAX_PADS ? (
-                `${MAX_PADS} max`
-              ) : (
-                <>
-                  <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
-                  Add
-                </>
-              )}
-            </button>
+            <div className="flex min-h-11 flex-[1.4] overflow-hidden rounded-key border border-dashed border-line">
+              <button
+                type="button"
+                onClick={addPad}
+                disabled={pads.length >= MAX_PADS}
+                className="flex flex-1 items-center justify-center gap-1.5 text-sm whitespace-nowrap text-muted enabled:hover:bg-key enabled:hover:text-fg disabled:opacity-40"
+              >
+                {pads.length >= MAX_PADS ? (
+                  `${MAX_PADS} max`
+                ) : (
+                  <>
+                    <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                    Add
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectedId) removePad(selectedId);
+                }}
+                disabled={!selectedId || pads.length <= 1}
+                className="flex flex-1 items-center justify-center gap-1.5 border-l border-dashed border-line text-sm whitespace-nowrap text-muted enabled:hover:bg-key enabled:hover:text-fg disabled:opacity-40"
+              >
+                <Minus className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                Remove
+              </button>
+            </div>
             <button
               type="button"
               onClick={save}
               aria-live="polite"
-              className="min-h-11 flex-1 rounded-key border border-line text-sm text-muted hover:border-fg hover:text-fg"
+              className="min-h-11 flex-1 rounded-key bg-fg text-sm text-desk"
             >
               {saved ? "Saved" : "Save"}
             </button>
@@ -302,14 +363,12 @@ export function DeckApp() {
             capture={capture}
             atStart={pads[0]?.id === selected.id}
             atEnd={pads[pads.length - 1]?.id === selected.id}
-            canRemove={pads.length > 1}
             onCapture={() => setCapture(!capture)}
             onText={(value) => setText(selected.id, value)}
             onClear={() => {
               setCombo(selected.id, null);
               setText(selected.id, "");
             }}
-            onRemove={() => removePad(selected.id)}
             onMove={(dir) => movePad(selected.id, dir)}
           />
         )}
@@ -368,6 +427,151 @@ export function DeckApp() {
           }}
         />
       )}
+      {menu &&
+        createPortal(
+          <PadMenu
+            menuRef={menuRef}
+            x={menu.x}
+            y={menu.y}
+            pad={pads.find((pad) => pad.id === menu.padId) ?? null}
+            index={pads.findIndex((pad) => pad.id === menu.padId)}
+            count={pads.length}
+            editing={editing}
+            armed={armed}
+            onEdit={() => {
+              const id = menu.padId;
+              setMenu(null);
+              if (!id) return;
+              editPad(id);
+              setCapture(false);
+            }}
+            onRecord={() => {
+              const id = menu.padId;
+              setMenu(null);
+              if (id) editPad(id);
+            }}
+            onClear={() => {
+              const id = menu.padId;
+              setMenu(null);
+              if (!id) return;
+              setCombo(id, null);
+              setText(id, "");
+            }}
+            onMove={(dir) => {
+              const id = menu.padId;
+              setMenu(null);
+              if (id) movePad(id, dir);
+            }}
+            onAdd={() => {
+              setMenu(null);
+              addPad();
+            }}
+            onRemove={() => {
+              const id = menu.padId;
+              setMenu(null);
+              if (id) removePad(id);
+            }}
+            onToggleEdit={() => {
+              setMenu(null);
+              toggleEditing();
+            }}
+            onSettings={() => {
+              setMenu(null);
+              setCapture(false);
+              setSettingsOpen(true);
+            }}
+            onToggleArmed={() => {
+              setMenu(null);
+              toggleArmed();
+            }}
+          />,
+          document.body,
+        )}
+    </div>
+  );
+}
+
+function MenuItem({ label, disabled, onClick }: { label: string; disabled?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      disabled={disabled}
+      onClick={onClick}
+      className="flex min-h-9 w-full items-center rounded-key px-3 text-left text-sm enabled:hover:bg-key disabled:opacity-40"
+    >
+      {label}
+    </button>
+  );
+}
+
+function PadMenu({
+  menuRef,
+  x,
+  y,
+  pad,
+  index,
+  count,
+  editing,
+  armed,
+  onEdit,
+  onRecord,
+  onClear,
+  onMove,
+  onAdd,
+  onRemove,
+  onToggleEdit,
+  onSettings,
+  onToggleArmed,
+}: {
+  menuRef: RefObject<HTMLDivElement | null>;
+  x: number;
+  y: number;
+  pad: Pad | null;
+  index: number;
+  count: number;
+  editing: boolean;
+  armed: boolean;
+  onEdit: () => void;
+  onRecord: () => void;
+  onClear: () => void;
+  onMove: (dir: -1 | 1) => void;
+  onAdd: () => void;
+  onRemove: () => void;
+  onToggleEdit: () => void;
+  onSettings: () => void;
+  onToggleArmed: () => void;
+}) {
+  return (
+    <div
+      ref={menuRef}
+      role="menu"
+      aria-label={pad ? face(pad) || "Blank" : "Stile"}
+      className="pad-menu"
+      style={{ left: x, top: y }}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      {pad ? (
+        <>
+          <MenuItem label="Edit" onClick={onEdit} />
+          <MenuItem label="Record" onClick={onRecord} />
+          <MenuItem label="Clear" onClick={onClear} />
+          <div className="my-1 h-px bg-line" role="separator" />
+          <MenuItem label="Move earlier" disabled={index <= 0} onClick={() => onMove(-1)} />
+          <MenuItem label="Move later" disabled={index < 0 || index >= count - 1} onClick={() => onMove(1)} />
+          <div className="my-1 h-px bg-line" role="separator" />
+          <MenuItem label="Add" disabled={count >= MAX_PADS} onClick={onAdd} />
+          <MenuItem label="Remove" disabled={count <= 1} onClick={onRemove} />
+        </>
+      ) : (
+        <>
+          <MenuItem label="Add key" disabled={count >= MAX_PADS} onClick={onAdd} />
+          <MenuItem label={editing ? "Done editing" : "Edit keys"} onClick={onToggleEdit} />
+          <MenuItem label="Settings" onClick={onSettings} />
+          <div className="my-1 h-px bg-line" role="separator" />
+          <MenuItem label={armed ? "Turn pad off" : "Turn pad on"} onClick={onToggleArmed} />
+        </>
+      )}
     </div>
   );
 }
@@ -413,22 +617,18 @@ function Editor({
   capture,
   atStart,
   atEnd,
-  canRemove,
   onCapture,
   onText,
   onClear,
-  onRemove,
   onMove,
 }: {
   pad: Pad;
   capture: boolean;
   atStart: boolean;
   atEnd: boolean;
-  canRemove: boolean;
   onCapture: () => void;
   onText: (value: string) => void;
   onClear: () => void;
-  onRemove: () => void;
   onMove: (dir: -1 | 1) => void;
 }) {
   const shown = face(pad) || "Blank";
@@ -481,14 +681,6 @@ function Editor({
           className="min-h-11 rounded-lg border border-line px-3 text-sm disabled:opacity-40"
         >
           Move right
-        </button>
-        <button
-          type="button"
-          disabled={!canRemove}
-          onClick={onRemove}
-          className="min-h-11 rounded-lg border border-line px-3 text-sm text-muted disabled:opacity-40"
-        >
-          Remove
         </button>
       </div>
     </div>
@@ -591,7 +783,7 @@ function SettingsDialog({
           </button>
         </div>
         <p className="mt-2 text-sm text-pretty text-muted">
-          Drag anywhere that is not a key. Save keeps the keys on this PC. Reset clears them.
+          Drag anywhere that is not a key. Right-click a key to edit, clear, or remove it.
         </p>
         <div className="mt-5 flex gap-2">
           {([2, 3, 4] as const).map((count) => (
