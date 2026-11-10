@@ -1,10 +1,20 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Pencil, Plus, Power, Settings, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { face, MAX_PADS, type Pad } from "@/lib/deck-data";
 import { useDeck, type WidgetPos } from "@/lib/deck-store";
 import { eventToCombo, formatCombo, isTypingTarget } from "@/lib/keys";
-import { inDesktopApp, sendCombo, hideDesktop, applyWindow } from "@/lib/native";
+import { applyWindow, fitDesktop, hideDesktop, inDesktopApp, quitDesktop, sendCombo, startDrag } from "@/lib/native";
+
+function isControl(target: EventTarget | null): boolean {
+  return target instanceof Element && !!target.closest("button, a, input, textarea, select, label");
+}
+
+function nativeWidth(columns: 2 | 3 | 4): number {
+  if (columns === 4) return 640;
+  if (columns === 3) return 496;
+  return 360;
+}
 
 function clampPos(x: number, y: number, width: number): WidgetPos {
   const maxX = Math.max(8, window.innerWidth - width - 8);
@@ -112,14 +122,63 @@ export function DeckApp() {
 
   const native = inDesktopApp();
 
+  useLayoutEffect(() => {
+    if (!native) return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    let last = "";
+    const measure = () => {
+      const width = Math.ceil(panel.offsetWidth);
+      const height = Math.ceil(panel.offsetHeight);
+      const key = `${width}x${height}`;
+      if (key === last || width < 1 || height < 1) return;
+      last = key;
+      fitDesktop(width, height);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [native, settingsOpen, pads.length, columns, editing, selectedId]);
+
   return (
-    <div className={cn(native ? "h-full bg-surface text-fg" : "min-h-dvh bg-desk text-fg")}>
+    <div className={cn(native ? "bg-surface text-fg" : "min-h-dvh bg-desk text-fg")}>
       <div
         ref={panelRef}
-        className={cn("widget z-20 flex flex-col overflow-y-auto rounded-panel p-2", native ? "relative h-full w-full" : "fixed")}
+        data-tauri-drag-region={native ? true : undefined}
+        onPointerDown={(event) => {
+          if (isControl(event.target)) return;
+          if (native) {
+            startDrag();
+            return;
+          }
+          const panel = panelRef.current;
+          if (!panel) return;
+          const rect = panel.getBoundingClientRect();
+          dragRef.current = { dx: event.clientX - rect.left, dy: event.clientY - rect.top };
+          setPosition(clampPos(rect.left, rect.top, rect.width));
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={(event) => {
+          if (!dragRef.current || !panelRef.current) return;
+          setPosition(
+            clampPos(
+              event.clientX - dragRef.current.dx,
+              event.clientY - dragRef.current.dy,
+              panelRef.current.offsetWidth,
+            ),
+          );
+        }}
+        onPointerUp={() => {
+          dragRef.current = null;
+        }}
+        className={cn(
+          "widget z-20 flex cursor-grab flex-col rounded-panel p-2 touch-none active:cursor-grabbing",
+          native ? "relative overflow-hidden" : "fixed overflow-y-auto",
+        )}
         style={
           native
-            ? undefined
+            ? { width: nativeWidth(columns) }
             : position
               ? { left: position.x, top: position.y }
               : { left: "50%", top: 24, transform: "translateX(-50%)" }
@@ -128,35 +187,10 @@ export function DeckApp() {
         <div
           aria-label="Drag"
           data-tauri-drag-region={native ? true : undefined}
-          onPointerDown={(event) => {
-            if (native) return;
-            const panel = panelRef.current;
-            if (!panel) return;
-            const rect = panel.getBoundingClientRect();
-            dragRef.current = { dx: event.clientX - rect.left, dy: event.clientY - rect.top };
-            setPosition(clampPos(rect.left, rect.top, rect.width));
-            event.currentTarget.setPointerCapture(event.pointerId);
-          }}
-          onPointerMove={(event) => {
-            if (!dragRef.current || !panelRef.current) return;
-            setPosition(
-              clampPos(
-                event.clientX - dragRef.current.dx,
-                event.clientY - dragRef.current.dy,
-                panelRef.current.offsetWidth,
-              ),
-            );
-          }}
-          onPointerUp={() => {
-            dragRef.current = null;
-          }}
-          className={cn(
-            "flex min-h-11 items-center gap-2 rounded-key pl-2",
-            native ? "cursor-default pr-48" : "cursor-grab touch-none pr-36 active:cursor-grabbing",
-          )}
+          className={cn("flex min-h-11 items-center gap-2 rounded-key pl-2", native ? "pr-48" : "pr-36")}
         >
-          <StileMark className="size-4 shrink-0 text-fg" />
-          <span className="text-sm font-medium tracking-tight">Stile</span>
+          <StileMark className="pointer-events-none size-5 shrink-0 text-fg" />
+          <span className="pointer-events-none text-sm font-medium tracking-tight">Stile</span>
         </div>
 
         <div className="absolute top-2 right-2 z-10 flex">
@@ -180,7 +214,7 @@ export function DeckApp() {
             <Power className="size-4" strokeWidth={1.75} />
           </IconButton>
           {native && (
-            <IconButton label="Hide" onClick={hideDesktop}>
+            <IconButton label="Minimize" onClick={hideDesktop}>
               <X className="size-4" strokeWidth={1.75} />
             </IconButton>
           )}
@@ -190,6 +224,8 @@ export function DeckApp() {
           {lastFace ? `Pressed ${lastFace}` : ""}
         </p>
 
+        {!(settingsOpen && native) && (
+          <>
         {editing && <p className="px-2 pb-2 text-sm text-muted">Press the shortcut for this key.</p>}
 
         <div
@@ -277,9 +313,38 @@ export function DeckApp() {
             onMove={(dir) => movePad(selected.id, dir)}
           />
         )}
+          </>
+        )}
+
+        {settingsOpen && native && (
+          <SettingsDialog
+            embedded
+            columns={columns}
+            onColumns={setColumns}
+            onSave={save}
+            saved={saved}
+            onReset={() => {
+              reset();
+              applyWindow(true, false);
+              setSettingsOpen(false);
+            }}
+            onClose={() => setSettingsOpen(false)}
+            onQuit={quitDesktop}
+            alwaysOnTop={alwaysOnTop}
+            startWithWindows={startWithWindows}
+            onAlwaysOnTop={(on) => {
+              setAlwaysOnTop(on);
+              applyWindow(on, useDeck.getState().startWithWindows);
+            }}
+            onStartWithWindows={(on) => {
+              setStartWithWindows(on);
+              applyWindow(useDeck.getState().alwaysOnTop, on);
+            }}
+          />
+        )}
       </div>
 
-      {settingsOpen && (
+      {settingsOpen && !native && (
         <SettingsDialog
           columns={columns}
           onColumns={setColumns}
@@ -337,8 +402,8 @@ function IconButton({
 function StileMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
-      <rect x="1.25" y="1.25" width="13.5" height="13.5" rx="3" fill="none" stroke="currentColor" strokeWidth="1.25" />
-      <path d="M8 1.25v13.5" stroke="currentColor" strokeWidth="1.25" />
+      <rect x="1" y="1" width="14" height="14" rx="3" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M8 1v14" stroke="currentColor" strokeWidth="1.6" />
     </svg>
   );
 }
@@ -464,23 +529,27 @@ function PrefRow({
 }
 
 function SettingsDialog({
+  embedded = false,
   columns,
   onColumns,
   onSave,
   saved,
   onReset,
   onClose,
+  onQuit,
   alwaysOnTop,
   startWithWindows,
   onAlwaysOnTop,
   onStartWithWindows,
 }: {
+  embedded?: boolean;
   columns: 2 | 3 | 4;
   onColumns: (columns: 2 | 3 | 4) => void;
   onSave: () => void;
   saved: boolean;
   onReset: () => void;
   onClose: () => void;
+  onQuit?: () => void;
   alwaysOnTop: boolean;
   startWithWindows: boolean;
   onAlwaysOnTop: (on: boolean) => void;
@@ -497,7 +566,10 @@ function SettingsDialog({
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-desk/80 p-3 sm:items-center" onClick={onClose}>
+    <div
+      className={cn(!embedded && "fixed inset-0 z-40 flex items-end justify-center bg-desk/80 p-3 sm:items-center")}
+      onClick={embedded ? undefined : onClose}
+    >
       <div
         role="dialog"
         aria-modal="true"
@@ -519,8 +591,7 @@ function SettingsDialog({
           </button>
         </div>
         <p className="mt-2 text-sm text-pretty text-muted">
-          Drag the title to move it. Save keeps the keys on this PC. Reset clears them. On Windows the pad sits in
-          the tray, not the taskbar.
+          Drag anywhere that is not a key. Save keeps the keys on this PC. Reset clears them.
         </p>
         <div className="mt-5 flex gap-2">
           {([2, 3, 4] as const).map((count) => (
@@ -540,8 +611,8 @@ function SettingsDialog({
         </div>
         <div className="mt-3 flex flex-col gap-2">
           <PrefRow
-            label="Always on top"
-            hint="Stays over the app you are drawing in"
+            label="Float"
+            hint="Stays above other windows. Turn it off and it sits with normal apps."
             on={alwaysOnTop}
             onToggle={() => onAlwaysOnTop(!alwaysOnTop)}
           />
@@ -569,6 +640,11 @@ function SettingsDialog({
           >
             {confirmReset ? "Confirm reset" : "Reset settings"}
           </button>
+          {onQuit && (
+            <button type="button" onClick={onQuit} className="min-h-11 rounded-lg border border-line px-3 text-sm text-muted">
+              Quit
+            </button>
+          )}
         </div>
       </div>
     </div>

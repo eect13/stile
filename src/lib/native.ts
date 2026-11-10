@@ -27,6 +27,28 @@ export function hideDesktop(): void {
   void bridge.invoke("hide_window").catch(() => {});
 }
 
+/** Moves the Windows window from the title bar. No-op in the browser preview. */
+export function startDrag(): void {
+  const bridge = internals();
+  if (!bridge?.invoke) return;
+  void bridge.invoke("plugin:window|start_dragging").catch(() => {});
+}
+
+export function quitDesktop(): void {
+  const bridge = internals();
+  if (!bridge?.invoke) return;
+  void bridge.invoke("quit_app").catch(() => {});
+}
+/** Shrinks the Windows window to the pad. No-op in the browser preview. */
+export function fitDesktop(width: number, height: number): void {
+  const bridge = internals();
+  if (!bridge?.invoke || !Number.isFinite(width) || !Number.isFinite(height)) return;
+  void bridge.invoke("fit_window", {
+    width: Math.round(width),
+    height: Math.round(height),
+  }).catch(() => {});
+}
+
 /** Applies the window switches. No-op in the browser preview. */
 export function applyWindow(alwaysOnTop: boolean, startWithWindows: boolean): void {
   const bridge = internals();

@@ -4,8 +4,11 @@
   "windows": ["*"],
   "permissions": [
     "core:default",
+    "core:window:allow-start-dragging",
     "allow-press-combo",
     "allow-hide-window",
+    "allow-fit-window",
+    "allow-quit-app",
     "allow-set-always-on-top",
     "allow-set-open-at-login"
   ]

@@ -42,9 +42,18 @@ fn press_combo(combo: Combo) -> Result<(), String> {
 #[tauri::command]
 fn hide_window(app: tauri::AppHandle) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("main") {
-        win.hide().map_err(|err| err.to_string())?;
+        win.minimize().map_err(|err| err.to_string())?;
     }
     Ok(())
+}
+
+#[tauri::command]
+fn fit_window(window: tauri::WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+    let width = width.clamp(280.0, 760.0);
+    let height = height.clamp(96.0, 900.0);
+    window
+        .set_size(tauri::Size::Logical(tauri::LogicalSize::new(width, height)))
+        .map_err(|err| err.to_string())
 }
 
 #[tauri::command]
@@ -74,6 +83,13 @@ fn set_open_at_login(app: tauri::AppHandle, on: bool) -> Result<(), String> {
     }
 }
 
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    #[cfg(desktop)]
+    QUITTING.store(true, Ordering::SeqCst);
+    app.exit(0);
+}
+
 fn reveal(app: &tauri::AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.show();
@@ -95,7 +111,7 @@ fn install_shell(app: &tauri::App) -> tauri::Result<()> {
                     return;
                 }
                 api.prevent_close();
-                let _ = hidden.hide();
+                let _ = hidden.minimize();
             }
         });
     }
@@ -338,6 +354,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             press_combo,
             hide_window,
+            fit_window,
+            quit_app,
             set_always_on_top,
             set_open_at_login
         ])
@@ -347,6 +365,13 @@ pub fn run() {
                 if let Some(hwnd) = window_hwnd(&win) {
                     remember_other(hwnd);
                     watch_foreground(hwnd);
+                }
+            }
+            #[cfg(desktop)]
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.set_skip_taskbar(false);
+                if let Some(icon) = app.default_window_icon() {
+                    let _ = win.set_icon(icon.clone());
                 }
             }
             #[cfg(desktop)]
