@@ -34,12 +34,19 @@ const env = {
   PATH: `${cargoBin};${process.env.PATH || ""}`,
 };
 
-if (!existsSync(join(root, "node_modules"))) {
-  if (run("npm.cmd", ["install"], env) !== 0) fail("npm install failed");
+const npm = "npm.cmd";
+const npx = "npx.cmd";
+const cli = join(root, "node_modules", "@tauri-apps", "cli");
+
+if (!existsSync(cli)) {
+  console.log("npm install...");
+  if (run(npm, ["install"], env) !== 0) fail("npm install failed");
 }
+if (!existsSync(cli)) fail("The Tauri CLI did not install.");
 
 console.log("\nStile — Windows NSIS\n");
-if (run("npx.cmd", ["--yes", "@tauri-apps/cli@2", "tauri", "build", "--bundles", "nsis"], env) !== 0) {
+// Local bin is already named tauri. Args start at build, same as Atrium.
+if (run(npx, ["tauri", "build", "--bundles", "nsis"], env) !== 0) {
   fail("tauri build failed");
 }
 
