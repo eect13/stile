@@ -4,7 +4,7 @@ import { a as Plus, i as Power, o as Pencil, r as Settings, t as X } from "../_l
 import { t as clsx } from "../_libs/clsx.mjs";
 import { t as twMerge } from "../_libs/tailwind-merge.mjs";
 import { n as persist, r as create, t as createJSONStorage } from "../_libs/zustand.mjs";
-//#region node_modules/.nitro/vite/services/ssr/assets/routes-B0K0qOGc.js
+//#region node_modules/.nitro/vite/services/ssr/assets/routes-BU_nO-g4.js
 var import_react = /* @__PURE__ */ __toESM(require_react());
 var import_jsx_runtime = require_jsx_runtime();
 function cn(...inputs) {
@@ -500,7 +500,7 @@ function DeckApp() {
 					children: "Press the shortcut for this key."
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: cn("grid gap-2", columns === 2 && "grid-cols-2", columns === 3 && "grid-cols-2 sm:grid-cols-3", columns === 4 && "grid-cols-2 sm:grid-cols-4", !armed && "opacity-40"),
+					className: cn("grid gap-2", columns === 2 && "grid-cols-2", columns === 3 && (native ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-3"), columns === 4 && (native ? "grid-cols-4" : "grid-cols-2 sm:grid-cols-4"), !armed && "opacity-40"),
 					children: pads.map((pad) => {
 						const shown = face(pad);
 						return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {

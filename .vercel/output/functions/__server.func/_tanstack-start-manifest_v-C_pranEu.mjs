@@ -1,19 +1,19 @@
-//#region node_modules/.nitro/vite/services/ssr/assets/_tanstack-start-manifest_v-RX2h-j3M.js
+//#region node_modules/.nitro/vite/services/ssr/assets/_tanstack-start-manifest_v-C_pranEu.js
 var tsrStartManifest = () => ({ routes: {
 	__root__: {
 		filePath: "/workspace/src/routes/__root.tsx",
 		children: ["/"],
-		preloads: ["/assets/index-DZP_wb4o.js"],
+		preloads: ["/assets/index-Do2_kQgD.js"],
 		scripts: [{ attrs: {
 			type: "module",
 			async: !0,
-			src: "/assets/index-DZP_wb4o.js"
+			src: "/assets/index-Do2_kQgD.js"
 		} }]
 	},
 	"/": {
 		filePath: "/workspace/src/routes/index.tsx",
 		children: void 0,
-		preloads: ["/assets/routes-BPY2xhfl.js"]
+		preloads: ["/assets/routes-CD3zY8xP.js"]
 	}
 } });
 //#endregion
