@@ -21,7 +21,7 @@ import {
   sendCombo,
   startDrag,
 } from "@/lib/native";
-import { clampWidgetPos } from "@/lib/widget-pos";
+import { clampWidgetPos, clampedPositionUpdate } from "@/lib/widget-pos";
 
 function isControl(target: EventTarget | null): boolean {
   return target instanceof Element && !!target.closest("button, a, input, textarea, select, label");
@@ -35,6 +35,13 @@ function nativeWidth(columns: 2 | 3 | 4): number {
 
 function clampPos(x: number, y: number, width: number, height: number): WidgetPos {
   return clampWidgetPos(x, y, width, height, {
+    width: window.innerWidth,
+    height: window.innerHeight,
+  });
+}
+
+function nextPos(x: number, y: number, width: number, height: number): WidgetPos | null {
+  return clampedPositionUpdate(x, y, width, height, {
     width: window.innerWidth,
     height: window.innerHeight,
   });
@@ -128,7 +135,8 @@ export function DeckApp() {
     const spot = useDeck.getState().position;
     const panel = panelRef.current;
     if (!spot || !panel) return;
-    setPosition(clampPos(spot.x, spot.y, panel.offsetWidth, panel.offsetHeight));
+    const next = nextPos(spot.x, spot.y, panel.offsetWidth, panel.offsetHeight);
+    if (next) setPosition(next);
   }, [ready, setPosition]);
 
   useEffect(() => {
@@ -171,7 +179,8 @@ export function DeckApp() {
       const spot = useDeck.getState().position;
       const panel = panelRef.current;
       if (!spot || !panel) return;
-      setPosition(clampPos(spot.x, spot.y, panel.offsetWidth, panel.offsetHeight));
+      const next = nextPos(spot.x, spot.y, panel.offsetWidth, panel.offsetHeight);
+      if (next) setPosition(next);
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
@@ -225,8 +234,8 @@ export function DeckApp() {
     const measure = () => {
       const spot = useDeck.getState().position;
       if (spot) {
-        const next = clampPos(spot.x, spot.y, panel.offsetWidth, panel.offsetHeight);
-        if (next.x !== spot.x || next.y !== spot.y) setPosition(next);
+        const next = nextPos(spot.x, spot.y, panel.offsetWidth, panel.offsetHeight);
+        if (next) setPosition(next);
       }
       if (!native) return;
       const width = Math.ceil(Math.max(panel.scrollWidth, panel.offsetWidth));

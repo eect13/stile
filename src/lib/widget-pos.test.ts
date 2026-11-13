@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { applyPadCombo, clampWidgetPos } from "./widget-pos.ts";
+import { applyPadCombo, clampWidgetPos, clampedPositionUpdate } from "./widget-pos.ts";
 
 describe("clampWidgetPos", () => {
   const view = { width: 400, height: 500 };
@@ -52,5 +52,23 @@ describe("applyPadCombo", () => {
     const next = applyPadCombo(pad, null);
     assert.equal(next.text, "Copy");
     assert.equal(next.combo, null);
+  });
+});
+
+describe("clampedPositionUpdate", () => {
+  const view = { width: 400, height: 500 };
+
+  it("returns null when the pad is already inside the viewport", () => {
+    assert.equal(clampedPositionUpdate(20, 40, 300, 200, view), null);
+  });
+
+  it("returns the clamped position when the pad is out of bounds", () => {
+    assert.deepEqual(clampedPositionUpdate(32, 84, 360, 484, view), { x: 32, y: 8 });
+    assert.deepEqual(clampedPositionUpdate(200, 20, 360, 200, view), { x: 32, y: 20 });
+  });
+
+  it("returns null when clamp would produce the same x and y", () => {
+    // Already at the margin after a previous clamp.
+    assert.equal(clampedPositionUpdate(8, 8, 360, 484, view), null);
   });
 });

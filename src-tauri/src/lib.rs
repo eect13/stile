@@ -1,3 +1,5 @@
+mod keys;
+
 use serde::Deserialize;
 
 #[cfg(desktop)]
@@ -148,79 +150,8 @@ fn install_shell(app: &tauri::App) -> tauri::Result<()> {
 }
 
 #[cfg(all(windows, target_pointer_width = "64"))]
-fn vk(code: &str) -> Option<u16> {
-    if let Some(rest) = code.strip_prefix("Key") {
-        let mut chars = rest.chars();
-        let ch = chars.next()?;
-        if chars.next().is_none() && ch.is_ascii_uppercase() {
-            return Some(ch as u16);
-        }
-    }
-    if let Some(rest) = code.strip_prefix("Digit") {
-        let mut chars = rest.chars();
-        let ch = chars.next()?;
-        if chars.next().is_none() && ch.is_ascii_digit() {
-            return Some(ch as u16);
-        }
-    }
-    if let Some(rest) = code.strip_prefix('F') {
-        if let Ok(n) = rest.parse::<u16>() {
-            if (1..=24).contains(&n) {
-                return Some(0x70 + n - 1);
-            }
-        }
-    }
-    if let Some(rest) = code.strip_prefix("Numpad") {
-        let mut chars = rest.chars();
-        let ch = chars.next()?;
-        if chars.next().is_none() && ch.is_ascii_digit() {
-            return Some(0x60 + (ch as u16 - '0' as u16));
-        }
-    }
-    Some(match code {
-        "Space" => 0x20,
-        "Escape" => 0x1B,
-        "Enter" | "NumpadEnter" => 0x0D,
-        "Tab" => 0x09,
-        "Backspace" => 0x08,
-        "Delete" => 0x2E,
-        "Insert" => 0x2D,
-        "Home" => 0x24,
-        "End" => 0x23,
-        "PageUp" => 0x21,
-        "PageDown" => 0x22,
-        "ArrowLeft" => 0x25,
-        "ArrowUp" => 0x26,
-        "ArrowRight" => 0x27,
-        "ArrowDown" => 0x28,
-        "BracketLeft" => 0xDB,
-        "BracketRight" => 0xDD,
-        "Backslash" => 0xDC,
-        "Semicolon" => 0xBA,
-        "Quote" => 0xDE,
-        "Comma" => 0xBC,
-        "Period" => 0xBE,
-        "Slash" => 0xBF,
-        "Minus" => 0xBD,
-        "Equal" => 0xBB,
-        "Backquote" => 0xC0,
-        "NumpadAdd" => 0x6B,
-        "NumpadSubtract" => 0x6D,
-        "NumpadMultiply" => 0x6A,
-        "NumpadDivide" => 0x6F,
-        "NumpadDecimal" => 0x6E,
-        _ => return None,
-    })
-}
-
-#[cfg(all(windows, target_pointer_width = "64"))]
-fn is_extended(code: u16) -> bool {
-    matches!(code, 0x21..=0x28 | 0x2D | 0x2E | 0x5B | 0x5C | 0x6F)
-}
-
-#[cfg(all(windows, target_pointer_width = "64"))]
 fn send_combo(combo: &Combo) -> Result<(), String> {
-    let key = vk(&combo.code).ok_or_else(|| format!("No Windows key for {}", combo.code))?;
+    let key = keys::win_key(&combo.code).ok_or_else(|| format!("No Windows key for {}", combo.code))?;
     let previous = PREVIOUS.lock().unwrap_or_else(|err| err.into_inner());
     let target = *previous;
     drop(previous);
@@ -228,26 +159,26 @@ fn send_combo(combo: &Combo) -> Result<(), String> {
         unsafe { SetForegroundWindow(target as *mut core::ffi::c_void) };
         std::thread::sleep(Duration::from_millis(40));
     }
-    let mut downs = Vec::with_capacity(6);
+    let mut downs: Vec<(u16, bool)> = Vec::with_capacity(6);
     if combo.ctrl {
-        downs.push(0x11);
+        downs.push((0x11, false));
     }
     if combo.shift {
-        downs.push(0x10);
+        downs.push((0x10, false));
     }
     if combo.alt {
-        downs.push(0x12);
+        downs.push((0x12, false));
     }
     if combo.meta {
-        downs.push(0x5B);
+        downs.push((0x5B, true)); // VK_LWIN, extended
     }
-    downs.push(key);
+    downs.push((key.vk, key.extended));
     let mut inputs = Vec::with_capacity(downs.len() * 2);
-    for code in &downs {
-        inputs.push(key_event(*code, false));
+    for (code, extended) in &downs {
+        inputs.push(key_event(*code, false, *extended));
     }
-    for code in downs.iter().rev() {
-        inputs.push(key_event(*code, true));
+    for (code, extended) in downs.iter().rev() {
+        inputs.push(key_event(*code, true, *extended));
     }
     let sent = unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), std::mem::size_of::<Input>() as i32) };
     if sent != inputs.len() as u32 {
@@ -276,10 +207,10 @@ struct Input {
 }
 
 #[cfg(all(windows, target_pointer_width = "64"))]
-fn key_event(code: u16, up: bool) -> Input {
+fn key_event(code: u16, up: bool, extended: bool) -> Input {
     let scan = unsafe { MapVirtualKeyW(code as u32, 0) } as u16;
     let mut flags = if up { KEYUP } else { 0 };
-    if is_extended(code) {
+    if extended {
         flags |= EXTENDED;
     }
     Input {
