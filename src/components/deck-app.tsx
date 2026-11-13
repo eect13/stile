@@ -1,11 +1,27 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { createPortal } from "react-dom";
 import { Minus, Pencil, Plus, Power, Settings, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { face, MAX_PADS, type Pad } from "@/lib/deck-data";
 import { useDeck, type WidgetPos } from "@/lib/deck-store";
 import { eventToCombo, formatCombo, isTypingTarget } from "@/lib/keys";
-import { applyWindow, fitDesktop, hideDesktop, inDesktopApp, quitDesktop, sendCombo, startDrag } from "@/lib/native";
+import {
+  applyWindow,
+  fitDesktop,
+  hideDesktop,
+  inDesktopApp,
+  quitDesktop,
+  sendCombo,
+  startDrag,
+} from "@/lib/native";
+import { clampWidgetPos } from "@/lib/widget-pos";
 
 function isControl(target: EventTarget | null): boolean {
   return target instanceof Element && !!target.closest("button, a, input, textarea, select, label");
@@ -17,13 +33,25 @@ function nativeWidth(columns: 2 | 3 | 4): number {
   return 360;
 }
 
-function clampPos(x: number, y: number, width: number): WidgetPos {
-  const maxX = Math.max(8, window.innerWidth - width - 8);
-  const maxY = Math.max(8, window.innerHeight - 72);
-  return {
-    x: Math.min(Math.max(8, x), maxX),
-    y: Math.min(Math.max(8, y), maxY),
-  };
+function clampPos(x: number, y: number, width: number, height: number): WidgetPos {
+  return clampWidgetPos(x, y, width, height, {
+    width: window.innerWidth,
+    height: window.innerHeight,
+  });
+}
+
+function menuItems(root: HTMLElement | null): HTMLElement[] {
+  if (!root) return [];
+  return [...root.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)")];
+}
+
+function dialogFocusables(root: HTMLElement | null): HTMLElement[] {
+  if (!root) return [];
+  return [
+    ...root.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+    ),
+  ];
 }
 
 export function DeckApp() {
@@ -59,25 +87,47 @@ export function DeckApp() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [saved, setSaved] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; padId: string | null } | null>(null);
+  const [ready, setReady] = useState(false);
+  const [dragPos, setDragPos] = useState<WidgetPos | null>(null);
   const settingsRef = useRef(false);
   settingsRef.current = settingsOpen;
   const panelRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ dx: number; dy: number } | null>(null);
+  const dragPosRef = useRef<WidgetPos | null>(null);
+  const suppressClick = useRef(false);
   const selected = pads.find((pad) => pad.id === selectedId) ?? null;
+  const shownPos = dragPos ?? position;
+
+  const finishDrag = () => {
+    if (dragPosRef.current) setPosition(dragPosRef.current);
+    dragRef.current = null;
+    dragPosRef.current = null;
+    setDragPos(null);
+  };
 
   useEffect(() => {
+    let cancelled = false;
     const run = async () => {
       await useDeck.persist.rehydrate();
+      if (cancelled) return;
       const state = useDeck.getState();
       applyWindow(state.alwaysOnTop, state.startWithWindows);
-      const spot = state.position;
-      const panel = panelRef.current;
-      if (!spot || !panel) return;
-      setPosition(clampPos(spot.x, spot.y, panel.offsetWidth));
+      setReady(true);
     };
     void run();
-  }, [setPosition]);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!ready) return;
+    const spot = useDeck.getState().position;
+    const panel = panelRef.current;
+    if (!spot || !panel) return;
+    setPosition(clampPos(spot.x, spot.y, panel.offsetWidth, panel.offsetHeight));
+  }, [ready, setPosition]);
 
   useEffect(() => {
     if (!litId) return;
@@ -95,7 +145,13 @@ export function DeckApp() {
         state.setCapture(false);
         return;
       }
-      if (event.code === "Backspace" && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
+      if (
+        event.code === "Backspace" &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.shiftKey &&
+        !event.metaKey
+      ) {
         state.setCombo(state.selectedId, null);
         state.setText(state.selectedId, "");
         return;
@@ -113,7 +169,7 @@ export function DeckApp() {
       const spot = useDeck.getState().position;
       const panel = panelRef.current;
       if (!spot || !panel) return;
-      setPosition(clampPos(spot.x, spot.y, panel.offsetWidth));
+      setPosition(clampPos(spot.x, spot.y, panel.offsetWidth, panel.offsetHeight));
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
@@ -132,11 +188,10 @@ export function DeckApp() {
     const box = node.getBoundingClientRect();
     const left = Math.min(Math.max(8, menu.x), Math.max(8, window.innerWidth - box.width - 8));
     const top =
-      menu.y + box.height > window.innerHeight - 8
-        ? Math.max(8, menu.y - box.height)
-        : menu.y;
+      menu.y + box.height > window.innerHeight - 8 ? Math.max(8, menu.y - box.height) : menu.y;
     node.style.left = `${left}px`;
     node.style.top = `${top}px`;
+    menuItems(node)[0]?.focus();
   }, [menu]);
 
   useEffect(() => {
@@ -144,9 +199,13 @@ export function DeckApp() {
     const onPointer = (event: PointerEvent) => {
       if (menuRef.current?.contains(event.target as Node)) return;
       setMenu(null);
+      suppressClick.current = true;
+      window.setTimeout(() => {
+        suppressClick.current = false;
+      }, 0);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.code === "Escape") setMenu(null);
+      if (event.code === "Escape" || event.code === "Tab") setMenu(null);
     };
     window.addEventListener("pointerdown", onPointer);
     window.addEventListener("keydown", onKey);
@@ -175,11 +234,14 @@ export function DeckApp() {
     return () => observer.disconnect();
   }, [native, settingsOpen, pads.length, columns, editing, selectedId]);
 
+  if (!ready) {
+    return <div className={cn(native ? "bg-surface text-fg" : "min-h-dvh bg-desk text-fg")} />;
+  }
+
   return (
     <div className={cn(native ? "bg-surface text-fg" : "min-h-dvh bg-desk text-fg")}>
       <div
         ref={panelRef}
-        data-tauri-drag-region={native ? true : undefined}
         onPointerDown={(event) => {
           if (event.button !== 0 || isControl(event.target)) return;
           if (native) {
@@ -190,43 +252,53 @@ export function DeckApp() {
           if (!panel) return;
           const rect = panel.getBoundingClientRect();
           dragRef.current = { dx: event.clientX - rect.left, dy: event.clientY - rect.top };
-          setPosition(clampPos(rect.left, rect.top, rect.width));
+          const next = clampPos(rect.left, rect.top, rect.width, rect.height);
+          dragPosRef.current = next;
+          setDragPos(next);
           event.currentTarget.setPointerCapture(event.pointerId);
         }}
         onPointerMove={(event) => {
           if (!dragRef.current || !panelRef.current) return;
-          setPosition(
-            clampPos(
-              event.clientX - dragRef.current.dx,
-              event.clientY - dragRef.current.dy,
-              panelRef.current.offsetWidth,
-            ),
+          const next = clampPos(
+            event.clientX - dragRef.current.dx,
+            event.clientY - dragRef.current.dy,
+            panelRef.current.offsetWidth,
+            panelRef.current.offsetHeight,
           );
+          dragPosRef.current = next;
+          setDragPos(next);
         }}
-        onPointerUp={() => {
-          dragRef.current = null;
-        }}
+        onPointerUp={finishDrag}
+        onPointerCancel={finishDrag}
+        onLostPointerCapture={finishDrag}
         onContextMenu={(event) => {
-          if (event.target instanceof Element && event.target.closest("input, textarea, [data-key]")) return;
+          if (
+            event.target instanceof Element &&
+            event.target.closest("input, textarea, [data-key]")
+          )
+            return;
           event.preventDefault();
           setMenu({ x: event.clientX, y: event.clientY, padId: null });
         }}
         className={cn(
           "widget z-20 flex cursor-grab flex-col rounded-panel p-2 touch-none active:cursor-grabbing",
-          native ? "relative overflow-hidden" : "fixed overflow-y-auto",
+          native ? "relative overflow-y-auto" : "fixed overflow-y-auto",
         )}
         style={
           native
             ? { width: nativeWidth(columns) }
-            : position
-              ? { left: position.x, top: position.y }
+            : shownPos
+              ? { left: shownPos.x, top: shownPos.y }
               : { left: "50%", top: 24, transform: "translateX(-50%)" }
         }
       >
         <div
           aria-label="Drag"
           data-tauri-drag-region={native ? true : undefined}
-          className={cn("flex min-h-11 items-center gap-2 rounded-key pl-2", native ? "pr-48" : "pr-36")}
+          className={cn(
+            "flex min-h-11 items-center gap-2 rounded-key pl-2",
+            native ? "pr-48" : "pr-36",
+          )}
         >
           <StileMark className="pointer-events-none size-5 shrink-0 text-fg" />
           <span className="pointer-events-none text-sm font-medium tracking-tight">Stile</span>
@@ -250,7 +322,11 @@ export function DeckApp() {
           >
             <Settings className="size-4" strokeWidth={1.75} />
           </IconButton>
-          <IconButton label={armed ? "Turn pad off" : "Turn pad on"} pressed={armed} onClick={toggleArmed}>
+          <IconButton
+            label={armed ? "Turn pad off" : "Turn pad on"}
+            pressed={armed}
+            onClick={toggleArmed}
+          >
             <Power className="size-4" strokeWidth={1.75} />
           </IconButton>
           {native && (
@@ -266,112 +342,118 @@ export function DeckApp() {
 
         {!(settingsOpen && native) && (
           <>
-        {editing && <p className="px-2 pb-2 text-sm text-muted">Press the shortcut for this key.</p>}
+            {editing && capture && (
+              <p className="px-2 pb-2 text-sm text-muted">Press the shortcut for this key.</p>
+            )}
 
-        <div
-          className={cn(
-            "grid gap-2",
-            columns === 2 && "grid-cols-2",
-            columns === 3 && (native ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-3"),
-            columns === 4 && (native ? "grid-cols-4" : "grid-cols-2 sm:grid-cols-4"),
-            !armed && "opacity-40",
-          )}
-        >
-          {pads.map((pad) => {
-            const shown = face(pad);
-            return (
-              <button
-                key={pad.id}
-                type="button"
-                data-key
-                aria-pressed={editing && pad.id === selectedId}
-                aria-label={shown || "Blank"}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  select(pad.id);
-                  setMenu({ x: event.clientX, y: event.clientY, padId: pad.id });
-                }}
-                onClick={() => {
-                  if (editing || !shown) {
-                    editPad(pad.id);
-                    return;
-                  }
-                  if (!armed) return;
-                  press(pad.id);
-                  sendCombo(pad.combo);
-                }}
-                className={cn(
-                  "grid min-h-14 w-full place-items-center rounded-key border px-2 text-center text-sm text-fg transition-colors",
-                  "focus-visible:outline-none",
-                  litId === pad.id ? "border-fg bg-key-2" : "border-line bg-key hover:bg-key-2",
-                  editing && pad.id === selectedId && "border-fg",
-                  menu?.padId === pad.id && "border-fg",
-                  capture && pad.id === selectedId && "listen",
-                )}
-              >
-                <span className="key-face">{shown}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {editing && (
-          <div className="mt-3 flex gap-2">
-            <div className="flex min-h-11 flex-[1.4] overflow-hidden rounded-key border border-dashed border-line">
-              <button
-                type="button"
-                onClick={addPad}
-                disabled={pads.length >= MAX_PADS}
-                className="flex flex-1 items-center justify-center gap-1.5 text-sm whitespace-nowrap text-muted enabled:hover:bg-key enabled:hover:text-fg disabled:opacity-40"
-              >
-                {pads.length >= MAX_PADS ? (
-                  `${MAX_PADS} max`
-                ) : (
-                  <>
-                    <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
-                    Add
-                  </>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (selectedId) removePad(selectedId);
-                }}
-                disabled={!selectedId || pads.length <= 1}
-                className="flex flex-1 items-center justify-center gap-1.5 border-l border-dashed border-line text-sm whitespace-nowrap text-muted enabled:hover:bg-key enabled:hover:text-fg disabled:opacity-40"
-              >
-                <Minus className="size-4" strokeWidth={1.75} aria-hidden="true" />
-                Remove
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={save}
-              aria-live="polite"
-              className="min-h-11 flex-1 rounded-key bg-fg text-sm text-desk"
+            <div
+              className={cn(
+                "grid gap-2",
+                columns === 2 && "grid-cols-2",
+                columns === 3 && (native ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-3"),
+                columns === 4 && (native ? "grid-cols-4" : "grid-cols-2 sm:grid-cols-4"),
+                !armed && "opacity-40",
+              )}
             >
-              {saved ? "Saved" : "Save"}
-            </button>
-          </div>
-        )}
+              {pads.map((pad) => {
+                const shown = face(pad);
+                return (
+                  <button
+                    key={pad.id}
+                    type="button"
+                    data-key
+                    aria-pressed={editing && pad.id === selectedId}
+                    aria-label={shown || "Blank"}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      select(pad.id);
+                      setMenu({ x: event.clientX, y: event.clientY, padId: pad.id });
+                    }}
+                    onClick={() => {
+                      if (suppressClick.current) return;
+                      if (editing) {
+                        select(pad.id);
+                        return;
+                      }
+                      if (!shown) {
+                        editPad(pad.id);
+                        return;
+                      }
+                      if (!armed) return;
+                      press(pad.id);
+                      sendCombo(pad.combo);
+                    }}
+                    className={cn(
+                      "grid min-h-14 w-full place-items-center rounded-key border px-2 text-center text-sm text-fg transition-colors",
+                      litId === pad.id ? "border-fg bg-key-2" : "border-line bg-key hover:bg-key-2",
+                      editing && pad.id === selectedId && "border-fg",
+                      menu?.padId === pad.id && "border-fg",
+                      capture && pad.id === selectedId && "listen",
+                    )}
+                  >
+                    <span className="key-face">{shown}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-        {editing && selected && (
-          <Editor
-            pad={selected}
-            capture={capture}
-            atStart={pads[0]?.id === selected.id}
-            atEnd={pads[pads.length - 1]?.id === selected.id}
-            onCapture={() => setCapture(!capture)}
-            onText={(value) => setText(selected.id, value)}
-            onClear={() => {
-              setCombo(selected.id, null);
-              setText(selected.id, "");
-            }}
-            onMove={(dir) => movePad(selected.id, dir)}
-          />
-        )}
+            {editing && (
+              <div className="mt-3 flex gap-2">
+                <div className="flex min-h-11 flex-[1.4] overflow-hidden rounded-key border border-dashed border-line">
+                  <button
+                    type="button"
+                    onClick={addPad}
+                    disabled={pads.length >= MAX_PADS}
+                    className="flex flex-1 items-center justify-center gap-1.5 text-sm whitespace-nowrap text-muted enabled:hover:bg-key enabled:hover:text-fg disabled:opacity-40"
+                  >
+                    {pads.length >= MAX_PADS ? (
+                      `${MAX_PADS} max`
+                    ) : (
+                      <>
+                        <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                        Add
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (selectedId) removePad(selectedId);
+                    }}
+                    disabled={!selectedId || pads.length <= 1}
+                    className="flex flex-1 items-center justify-center gap-1.5 border-l border-dashed border-line text-sm whitespace-nowrap text-muted enabled:hover:bg-key enabled:hover:text-fg disabled:opacity-40"
+                  >
+                    <Minus className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                    Remove
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={save}
+                  aria-live="polite"
+                  className="min-h-11 flex-1 rounded-key bg-fg text-sm text-desk"
+                >
+                  {saved ? "Saved" : "Save"}
+                </button>
+              </div>
+            )}
+
+            {editing && selected && (
+              <Editor
+                pad={selected}
+                capture={capture}
+                atStart={pads[0]?.id === selected.id}
+                atEnd={pads[pads.length - 1]?.id === selected.id}
+                onCapture={() => setCapture(!capture)}
+                onText={(value) => setText(selected.id, value)}
+                onClear={() => {
+                  setCombo(selected.id, null);
+                  setText(selected.id, "");
+                }}
+                onMove={(dir) => movePad(selected.id, dir)}
+              />
+            )}
           </>
         )}
 
@@ -491,7 +573,15 @@ export function DeckApp() {
   );
 }
 
-function MenuItem({ label, disabled, onClick }: { label: string; disabled?: boolean; onClick: () => void }) {
+function MenuItem({
+  label,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
   return (
     <button
       type="button"
@@ -550,6 +640,19 @@ function PadMenu({
       className="pad-menu"
       style={{ left: x, top: y }}
       onContextMenu={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        const items = menuItems(event.currentTarget);
+        if (items.length === 0) return;
+        const index = items.indexOf(document.activeElement as HTMLElement);
+        let next = index;
+        if (event.code === "ArrowDown") next = (Math.max(index, -1) + 1) % items.length;
+        else if (event.code === "ArrowUp") next = (index - 1 + items.length) % items.length;
+        else if (event.code === "Home") next = 0;
+        else if (event.code === "End") next = items.length - 1;
+        else return;
+        event.preventDefault();
+        items[next]?.focus();
+      }}
     >
       {pad ? (
         <>
@@ -558,7 +661,11 @@ function PadMenu({
           <MenuItem label="Clear" onClick={onClear} />
           <div className="my-1 h-px bg-line" role="separator" />
           <MenuItem label="Move earlier" disabled={index <= 0} onClick={() => onMove(-1)} />
-          <MenuItem label="Move later" disabled={index < 0 || index >= count - 1} onClick={() => onMove(1)} />
+          <MenuItem
+            label="Move later"
+            disabled={index < 0 || index >= count - 1}
+            onClick={() => onMove(1)}
+          />
           <div className="my-1 h-px bg-line" role="separator" />
           <MenuItem label="Add" disabled={count >= MAX_PADS} onClick={onAdd} />
           <MenuItem label="Remove" disabled={count <= 1} onClick={onRemove} />
@@ -606,7 +713,16 @@ function IconButton({
 function StileMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
-      <rect x="1" y="1" width="14" height="14" rx="3" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <rect
+        x="1"
+        y="1"
+        width="14"
+        height="14"
+        rx="3"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+      />
       <path d="M8 1v14" stroke="currentColor" strokeWidth="1.6" />
     </svg>
   );
@@ -647,11 +763,17 @@ function Editor({
         >
           {capture ? "Listening" : "Record key"}
         </button>
-        <button type="button" onClick={onClear} className="min-h-11 rounded-lg border border-line px-3 text-sm text-muted">
+        <button
+          type="button"
+          onClick={onClear}
+          className="min-h-11 rounded-lg border border-line px-3 text-sm text-muted"
+        >
           Clear
         </button>
       </div>
-      {capture && <p className="text-sm text-muted">Press the shortcut. Esc cancels. Backspace clears.</p>}
+      {capture && (
+        <p className="text-sm text-muted">Press the shortcut. Esc cancels. Backspace clears.</p>
+      )}
       <label className="flex flex-col gap-2 text-sm">
         <span className="text-muted">Label</span>
         <input
@@ -748,21 +870,54 @@ function SettingsDialog({
   onStartWithWindows: (on: boolean) => void;
 }) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
+    setConfirmReset(false);
+  }, [columns, alwaysOnTop, startWithWindows, saved]);
+
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialogFocusables(dialogRef.current)[0]?.focus();
+
     const onKey = (event: KeyboardEvent) => {
-      if (event.code === "Escape") onClose();
+      if (event.code === "Escape") {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.code !== "Tab") return;
+      const items = dialogFocusables(dialogRef.current);
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      previous?.focus();
+    };
+  }, []);
 
   return (
     <div
-      className={cn(!embedded && "fixed inset-0 z-40 flex items-end justify-center bg-desk/80 p-3 sm:items-center")}
+      className={cn(
+        !embedded &&
+          "fixed inset-0 z-40 flex items-end justify-center bg-desk/80 p-3 sm:items-center",
+      )}
       onClick={embedded ? undefined : onClose}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="pad-settings"
@@ -816,7 +971,11 @@ function SettingsDialog({
           />
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
-          <button type="button" onClick={onSave} className="min-h-11 rounded-key bg-fg px-3 text-sm text-desk">
+          <button
+            type="button"
+            onClick={onSave}
+            className="min-h-11 rounded-key bg-fg px-3 text-sm text-desk"
+          >
             {saved ? "Saved" : "Save"}
           </button>
           <button
@@ -833,7 +992,11 @@ function SettingsDialog({
             {confirmReset ? "Confirm reset" : "Reset settings"}
           </button>
           {onQuit && (
-            <button type="button" onClick={onQuit} className="min-h-11 rounded-lg border border-line px-3 text-sm text-muted">
+            <button
+              type="button"
+              onClick={onQuit}
+              className="min-h-11 rounded-lg border border-line px-3 text-sm text-muted"
+            >
               Quit
             </button>
           )}
