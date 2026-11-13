@@ -2,8 +2,9 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { blankPads, face, MAX_PADS, type Pad } from "@/lib/deck-data";
 import type { Combo } from "@/lib/keys";
+import { applyPadCombo, type WidgetPos } from "@/lib/widget-pos";
 
-export type WidgetPos = { x: number; y: number };
+export type { WidgetPos } from "@/lib/widget-pos";
 
 type DeckState = {
   pads: Pad[];
@@ -129,7 +130,7 @@ export const useDeck = create<DeckState>()(
       setCombo: (id, combo) =>
         set((state) => ({
           capture: false,
-          pads: state.pads.map((pad) => (pad.id === id ? { ...pad, combo, text: combo ? "" : pad.text } : pad)),
+          pads: state.pads.map((pad) => (pad.id === id ? applyPadCombo(pad, combo) : pad)),
         })),
 
       setText: (id, text) =>
