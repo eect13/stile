@@ -89,6 +89,8 @@ export function DeckApp() {
   const [menu, setMenu] = useState<{ x: number; y: number; padId: string | null } | null>(null);
   const [ready, setReady] = useState(false);
   const [dragPos, setDragPos] = useState<WidgetPos | null>(null);
+  const [liveCue, setLiveCue] = useState<string | null>(null);
+  const liveCueTimer = useRef(0);
   const settingsRef = useRef(false);
   settingsRef.current = settingsOpen;
   const panelRef = useRef<HTMLDivElement>(null);
@@ -221,8 +223,8 @@ export function DeckApp() {
     if (!panel) return;
     let last = "";
     const measure = () => {
-      const width = Math.ceil(panel.offsetWidth);
-      const height = Math.ceil(panel.offsetHeight);
+      const width = Math.ceil(Math.max(panel.scrollWidth, panel.offsetWidth));
+      const height = Math.ceil(Math.max(panel.scrollHeight, panel.offsetHeight));
       const key = `${width}x${height}`;
       if (key === last || width < 1 || height < 1) return;
       last = key;
@@ -239,12 +241,19 @@ export function DeckApp() {
   }
 
   return (
-    <div className={cn(native ? "bg-surface text-fg" : "min-h-dvh bg-desk text-fg")}>
+    <div
+      className={cn(
+        native
+          ? "h-full max-h-full overflow-hidden bg-surface text-fg"
+          : "min-h-dvh bg-desk text-fg",
+      )}
+    >
       <div
         ref={panelRef}
         onPointerDown={(event) => {
           if (event.button !== 0 || isControl(event.target)) return;
           if (native) {
+            if (event.pointerType === "touch") return;
             startDrag();
             return;
           }
@@ -281,7 +290,7 @@ export function DeckApp() {
           setMenu({ x: event.clientX, y: event.clientY, padId: null });
         }}
         className={cn(
-          "widget z-20 flex cursor-grab flex-col rounded-panel p-2 touch-none active:cursor-grabbing",
+          "widget z-20 flex cursor-grab flex-col rounded-panel p-2 touch-pan-y active:cursor-grabbing",
           native ? "relative overflow-y-auto" : "fixed overflow-y-auto",
         )}
         style={
@@ -296,7 +305,7 @@ export function DeckApp() {
           aria-label="Drag"
           data-tauri-drag-region={native ? true : undefined}
           className={cn(
-            "flex min-h-11 items-center gap-2 rounded-key pl-2",
+            "flex min-h-11 items-center gap-2 rounded-key pl-2 touch-none",
             native ? "pr-48" : "pr-36",
           )}
         >
@@ -306,6 +315,7 @@ export function DeckApp() {
 
         <div className="absolute top-2 right-2 z-10 flex">
           <IconButton
+            clickGuard={suppressClick}
             label={editing ? "Done editing" : "Edit keys"}
             pressed={editing}
             onClick={toggleEditing}
@@ -313,6 +323,7 @@ export function DeckApp() {
             <Pencil className="size-4" strokeWidth={1.75} />
           </IconButton>
           <IconButton
+            clickGuard={suppressClick}
             label="Settings"
             onClick={() => {
               setMenu(null);
@@ -323,6 +334,7 @@ export function DeckApp() {
             <Settings className="size-4" strokeWidth={1.75} />
           </IconButton>
           <IconButton
+            clickGuard={suppressClick}
             label={armed ? "Turn pad off" : "Turn pad on"}
             pressed={armed}
             onClick={toggleArmed}
@@ -330,14 +342,14 @@ export function DeckApp() {
             <Power className="size-4" strokeWidth={1.75} />
           </IconButton>
           {native && (
-            <IconButton label="Minimize" onClick={hideDesktop}>
-              <X className="size-4" strokeWidth={1.75} />
+            <IconButton clickGuard={suppressClick} label="Minimize" onClick={hideDesktop}>
+              <Minus className="size-4" strokeWidth={1.75} />
             </IconButton>
           )}
         </div>
 
         <p className="sr-only" aria-live="polite">
-          {lastFace ? `Pressed ${lastFace}` : ""}
+          {liveCue ?? (lastFace ? `Pressed ${lastFace}` : "")}
         </p>
 
         {!(settingsOpen && native) && (
@@ -370,7 +382,7 @@ export function DeckApp() {
                       select(pad.id);
                       setMenu({ x: event.clientX, y: event.clientY, padId: pad.id });
                     }}
-                    onClick={() => {
+                    onClick={(event) => {
                       if (suppressClick.current) return;
                       if (editing) {
                         select(pad.id);
@@ -380,9 +392,23 @@ export function DeckApp() {
                         editPad(pad.id);
                         return;
                       }
-                      if (!armed) return;
+                      if (!armed) {
+                        const key = event.currentTarget;
+                        key.classList.remove("key-denied");
+                        void key.offsetWidth;
+                        key.classList.add("key-denied");
+                        const clear = () => key.classList.remove("key-denied");
+                        key.addEventListener("animationend", clear, { once: true });
+                        window.setTimeout(clear, 350);
+                        setLiveCue("");
+                        window.requestAnimationFrame(() => setLiveCue("Pad is off"));
+                        window.clearTimeout(liveCueTimer.current);
+                        liveCueTimer.current = window.setTimeout(() => setLiveCue(""), 1000);
+                        return;
+                      }
                       press(pad.id);
                       sendCombo(pad.combo);
+                      setLiveCue(null);
                     }}
                     className={cn(
                       "grid min-h-14 w-full place-items-center rounded-key border px-2 text-center text-sm text-fg transition-colors",
@@ -688,21 +714,28 @@ function IconButton({
   onClick,
   pressed,
   children,
+  clickGuard,
 }: {
   label: string;
   onClick: () => void;
   pressed?: boolean;
   children: ReactNode;
+  clickGuard?: { current: boolean };
 }) {
   return (
     <button
       type="button"
       aria-label={label}
       aria-pressed={pressed}
-      onClick={onClick}
+      onClick={() => {
+        if (clickGuard?.current) return;
+        onClick();
+      }}
       className={cn(
         "flex size-11 items-center justify-center rounded-key transition-colors",
-        pressed ? "text-fg" : "text-muted hover:bg-key hover:text-fg",
+        pressed
+          ? "text-fg hover:bg-key active:bg-key-2"
+          : "text-muted hover:bg-key hover:text-fg active:bg-key-2 active:text-fg",
       )}
     >
       {children}
@@ -946,7 +979,10 @@ function SettingsDialog({
               key={count}
               type="button"
               aria-pressed={columns === count}
-              onClick={() => onColumns(count)}
+              onClick={() => {
+                setConfirmReset(false);
+                onColumns(count);
+              }}
               className={cn(
                 "min-h-11 flex-1 rounded-lg border text-sm",
                 columns === count ? "border-fg text-fg" : "border-line text-muted",
@@ -961,19 +997,28 @@ function SettingsDialog({
             label="Float"
             hint="Stays above other windows. Turn it off and it sits with normal apps."
             on={alwaysOnTop}
-            onToggle={() => onAlwaysOnTop(!alwaysOnTop)}
+            onToggle={() => {
+              setConfirmReset(false);
+              onAlwaysOnTop(!alwaysOnTop);
+            }}
           />
           <PrefRow
             label="Start with Windows"
             hint="Opens when you sign in"
             on={startWithWindows}
-            onToggle={() => onStartWithWindows(!startWithWindows)}
+            onToggle={() => {
+              setConfirmReset(false);
+              onStartWithWindows(!startWithWindows);
+            }}
           />
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={onSave}
+            onClick={() => {
+              setConfirmReset(false);
+              onSave();
+            }}
             className="min-h-11 rounded-key bg-fg px-3 text-sm text-desk"
           >
             {saved ? "Saved" : "Save"}
