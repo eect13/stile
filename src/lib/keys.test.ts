@@ -41,6 +41,10 @@ const RECORDED = [
   "Numpad0",
   "NumpadEnter",
   "NumpadDivide",
+  "NumpadClear",
+  "Clear",
+  "Sleep",
+  "Help",
   "KeyA",
   "Digit1",
 ];

@@ -108,6 +108,13 @@ pub fn vk(code: &str) -> Option<u16> {
         "LaunchMediaPlayer" | "MediaSelect" => 0xB5, // VK_LAUNCH_MEDIA_SELECT
         "LaunchApp1" => 0xB6,
         "LaunchApp2" => 0xB7,
+        // System keys with a documented Win32 VK (Card 275 / 276).
+        "Sleep" => 0x5F,                          // VK_SLEEP, Scan 1 Make 0xE05F
+        "Help" => 0x2F,                           // VK_HELP
+        // Frontend records KeyboardEvent.code. Chromium/Firefox use
+        // "NumpadClear" for HID Keypad Clear. "Clear" is accepted if a
+        // browser uses it as `code`. NumLock-off Numpad5 stays "Numpad5".
+        "NumpadClear" | "Clear" => 0x0C,          // VK_CLEAR
         _ => return None,
     })
 }
@@ -159,6 +166,7 @@ pub fn is_extended(code: &str) -> bool {
             | "MediaSelect"
             | "LaunchApp1"
             | "LaunchApp2"
+            | "Sleep"
     )
 }
 
@@ -227,6 +235,10 @@ mod tests {
         expect("PrintScreen", 0x2C, true);
         expect("Pause", 0x13, false);
         expect("ContextMenu", 0x5D, true);
+        expect("Sleep", 0x5F, true);
+        expect("Help", 0x2F, false);
+        expect("NumpadClear", 0x0C, false);
+        expect("Clear", 0x0C, false);
     }
 
     #[test]

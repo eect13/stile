@@ -1031,6 +1031,124 @@ const browser = await chromium.launch({
   await context.close();
 }
 
+// ---- Card 276: a rejected press_combo cues the key, no success look ----
+{
+  const context = await browser.newContext({ viewport: { width: 640, height: 500 } });
+  const page = await context.newPage();
+  await page.goto(BASE, { waitUntil: "networkidle" });
+  await page.waitForSelector("[data-key]");
+  await setupNative(page, pads2(), { armed: true });
+  await page.evaluate(() => {
+    window.__TAURI_INTERNALS__ = {
+      invoke: (cmd) => {
+        if (cmd === "press_combo") {
+          return Promise.reject(new Error("No Windows key for Fn"));
+        }
+        return Promise.resolve();
+      },
+    };
+  });
+
+  const key = page.getByRole("button", { name: "Copy" });
+  const other = page.getByRole("button", { name: "Ctrl+X" });
+  await key.click();
+  await page.waitForTimeout(80);
+  const mid = await key.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    const live = document.querySelector("[aria-live=polite].sr-only");
+    const liveCs = live ? getComputedStyle(live) : null;
+    const visibleUnsent = [...document.querySelectorAll("body *")].some((node) => {
+      if (node.classList.contains("sr-only") || node.closest(".sr-only")) return false;
+      const kids = [...node.childNodes].filter((n) => n.nodeType === 3);
+      return kids.some((n) => (n.textContent || "").includes("couldn't be sent"));
+    });
+    return {
+      hasDenied: el.classList.contains("key-denied"),
+      animation: cs.animationName,
+      duration: cs.animationDuration,
+      transform: cs.transform,
+      borderColor: cs.borderColor,
+      background: cs.backgroundColor,
+      live: live?.textContent,
+      liveClipped:
+        liveCs &&
+        (liveCs.position === "absolute" ||
+          liveCs.clip !== "auto" ||
+          liveCs.width === "1px" ||
+          liveCs.overflow === "hidden"),
+      visibleUnsent,
+      face: el.querySelector(".key-face")?.textContent,
+      deniedCount: document.querySelectorAll(".key-denied").length,
+    };
+  });
+  const otherDenied = await other.evaluate((el) => el.classList.contains("key-denied"));
+  await page.locator(".widget").screenshot({
+    path: join(
+      "/workspace/artifacts/eect13/stile-c276/screenshots",
+      "01-unsent-cue.png",
+    ),
+  });
+  const tx = mid.transform || "";
+  const moved =
+    tx.includes("matrix") &&
+    !/^matrix\(\s*1,\s*0,\s*0,\s*1,\s*0,\s*0\s*\)$/.test(tx) &&
+    tx !== "none";
+  const muted = (mid.borderColor || "").includes("155, 155, 164");
+  const successBg = mid.background === "rgb(52, 53, 60)";
+  const successBorder = mid.borderColor === "rgb(243, 243, 245)";
+  const successLive = (mid.live || "").startsWith("Pressed");
+  check(
+    "C276-unsent-cue",
+    mid.hasDenied &&
+      mid.animation.includes("key-denied") &&
+      mid.duration.startsWith("0.3") &&
+      moved &&
+      muted &&
+      !successBg &&
+      !successBorder &&
+      !successLive &&
+      mid.live === "Copy couldn't be sent" &&
+      mid.liveClipped &&
+      !mid.visibleUnsent &&
+      mid.face === "Copy" &&
+      mid.deniedCount === 1 &&
+      !otherDenied,
+    JSON.stringify({ mid, otherDenied }),
+  );
+
+  await page.waitForTimeout(400);
+  const after = await key.evaluate((el) => el.classList.contains("key-denied"));
+  check("C276-unsent-cleared", after === false, `stillDenied=${after}`);
+
+  // A later successful invoke still does a normal press.
+  await page.evaluate(() => {
+    window.__TAURI_INTERNALS__ = {
+      invoke: () => Promise.resolve(),
+    };
+  });
+  const otherLiveBefore = await page.evaluate(
+    () => document.querySelector("[aria-live=polite].sr-only")?.textContent || "",
+  );
+  await other.click();
+  await page.waitForTimeout(80);
+  const afterOk = await other.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return {
+      denied: el.classList.contains("key-denied"),
+      background: cs.backgroundColor,
+      live: document.querySelector("[aria-live=polite].sr-only")?.textContent,
+    };
+  });
+  check(
+    "C276-unsent-press-still-works",
+    !afterOk.denied &&
+      (afterOk.live || "").includes("Pressed Ctrl+X") &&
+      afterOk.live !== otherLiveBefore,
+    JSON.stringify(afterOk),
+  );
+  await context.close();
+}
+
 writeFileSync(join(OUT, "results.json"), JSON.stringify(results, null, 2));
 
 const failed = results.filter((r) => !r.ok);

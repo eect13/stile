@@ -22,6 +22,7 @@ import {
   startDrag,
 } from "@/lib/native";
 import { clampWidgetPos, clampedPositionUpdate } from "@/lib/widget-pos";
+import { PAD_OFF_CUE, playDeniedAnimation, unsentCue } from "@/lib/denied-cue";
 
 function isControl(target: EventTarget | null): boolean {
   return target instanceof Element && !!target.closest("button, a, input, textarea, select, label");
@@ -113,6 +114,14 @@ export function DeckApp() {
     dragRef.current = null;
     dragPosRef.current = null;
     setDragPos(null);
+  };
+
+  const announceDenied = (key: HTMLElement, message: string) => {
+    playDeniedAnimation(key);
+    setLiveCue("");
+    window.requestAnimationFrame(() => setLiveCue(message));
+    window.clearTimeout(liveCueTimer.current);
+    liveCueTimer.current = window.setTimeout(() => setLiveCue(""), 1000);
   };
 
   useEffect(() => {
@@ -408,22 +417,18 @@ export function DeckApp() {
                         return;
                       }
                       if (!armed) {
-                        const key = event.currentTarget;
-                        key.classList.remove("key-denied");
-                        void key.offsetWidth;
-                        key.classList.add("key-denied");
-                        const clear = () => key.classList.remove("key-denied");
-                        key.addEventListener("animationend", clear, { once: true });
-                        window.setTimeout(clear, 350);
-                        setLiveCue("");
-                        window.requestAnimationFrame(() => setLiveCue("Pad is off"));
-                        window.clearTimeout(liveCueTimer.current);
-                        liveCueTimer.current = window.setTimeout(() => setLiveCue(""), 1000);
+                        announceDenied(event.currentTarget, PAD_OFF_CUE);
                         return;
                       }
-                      press(pad.id);
-                      sendCombo(pad.combo);
-                      setLiveCue(null);
+                      const key = event.currentTarget;
+                      void sendCombo(pad.combo).then((ok) => {
+                        if (ok) {
+                          press(pad.id);
+                          setLiveCue(null);
+                          return;
+                        }
+                        announceDenied(key, unsentCue(shown));
+                      });
                     }}
                     className={cn(
                       "grid min-h-14 w-full place-items-center rounded-key border px-2 text-center text-sm text-fg transition-colors",
