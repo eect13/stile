@@ -218,23 +218,29 @@ export function DeckApp() {
   }, [menu]);
 
   useLayoutEffect(() => {
-    if (!native) return;
+    if (!ready) return;
     const panel = panelRef.current;
     if (!panel) return;
-    let last = "";
+    let lastFit = "";
     const measure = () => {
+      const spot = useDeck.getState().position;
+      if (spot) {
+        const next = clampPos(spot.x, spot.y, panel.offsetWidth, panel.offsetHeight);
+        if (next.x !== spot.x || next.y !== spot.y) setPosition(next);
+      }
+      if (!native) return;
       const width = Math.ceil(Math.max(panel.scrollWidth, panel.offsetWidth));
       const height = Math.ceil(Math.max(panel.scrollHeight, panel.offsetHeight));
       const key = `${width}x${height}`;
-      if (key === last || width < 1 || height < 1) return;
-      last = key;
+      if (key === lastFit || width < 1 || height < 1) return;
+      lastFit = key;
       fitDesktop(width, height);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(panel);
     return () => observer.disconnect();
-  }, [native, settingsOpen, pads.length, columns, editing, selectedId]);
+  }, [native, ready, settingsOpen, pads.length, columns, editing, selectedId, setPosition]);
 
   if (!ready) {
     return <div className={cn(native ? "bg-surface text-fg" : "min-h-dvh bg-desk text-fg")} />;
