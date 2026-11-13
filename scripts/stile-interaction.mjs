@@ -548,7 +548,491 @@ const browser = await chromium.launch({
   await context.close();
 }
 
+// ---- Card 268 regression (the original 19/19 from /tmp/stile-c268/verify.mjs; never in the repo at 713aa4d) ----
+{
+  const REG =
+    process.env.STILE_REGRESSION_SHOTS ||
+    "/workspace/artifacts/eect13/stile-c272/screenshots/regression";
+  mkdirSync(REG, { recursive: true });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.goto(BASE, { waitUntil: "networkidle" });
+  await page.waitForSelector("[data-key]", { timeout: 5000 });
+
+  await page.locator("[data-key]").first().click();
+  await page.waitForTimeout(150);
+  await page.keyboard.down("Control");
+  await page.keyboard.press("KeyC");
+  await page.keyboard.up("Control");
+  await page.waitForTimeout(150);
+  const label = page.getByLabel("Label");
+  await label.fill("Copy");
+  await page.waitForTimeout(80);
+  check(
+    "label-sets-face",
+    (await page.locator("[data-key]").first().getAttribute("aria-label")) === "Copy",
+  );
+  const recordBtn = page.getByRole("button", { name: /Record key|Listening/ });
+  if ((await recordBtn.textContent()) !== "Listening") await recordBtn.click();
+  await page.waitForTimeout(80);
+  await page.keyboard.down("Control");
+  await page.keyboard.press("KeyV");
+  await page.keyboard.up("Control");
+  await page.waitForTimeout(150);
+  const afterLabel = await page.evaluate(() => ({
+    face: document.querySelector("[data-key]")?.getAttribute("aria-label"),
+    input: document.querySelector("input")?.value,
+  }));
+  check(
+    "B02-label-kept",
+    afterLabel.face === "Copy" && afterLabel.input === "Copy",
+    JSON.stringify(afterLabel),
+  );
+
+  await page.locator("[data-key]").nth(1).click();
+  await page.waitForTimeout(80);
+  const autoCap = await page.evaluate(() => ({
+    listening: !!document.querySelector(".listen") || document.body.innerText.includes("Listening"),
+  }));
+  check("B-edit-click-no-autocapture", !autoCap.listening, JSON.stringify(autoCap));
+  await page.getByRole("button", { name: /Record key/ }).click();
+  await page.keyboard.down("Control");
+  await page.keyboard.press("KeyX");
+  await page.keyboard.up("Control");
+  await page.waitForTimeout(100);
+  await page.getByRole("button", { name: "Done editing" }).click();
+  await page.waitForTimeout(80);
+
+  await page.locator("[data-key]").first().click({ button: "right" });
+  await page.waitForTimeout(120);
+  const menuFocus = await page.evaluate(() => {
+    const menu = document.querySelector("[role=menu]");
+    const active = document.activeElement;
+    return { open: !!menu, inside: !!menu?.contains(active), text: active?.textContent?.trim() };
+  });
+  check("B-menu-focus", menuFocus.inside && menuFocus.text === "Edit", JSON.stringify(menuFocus));
+  await page.keyboard.press("ArrowDown");
+  const afterArrow = await page.evaluate(() => document.activeElement?.textContent?.trim());
+  check("B-menu-arrow", afterArrow === "Record", afterArrow);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(80);
+  check("B-menu-esc", (await page.getByRole("menu").count()) === 0);
+
+  await page.locator("[data-key]").first().click({ button: "right" });
+  await page.waitForTimeout(120);
+  const liveBefore = await page.locator("[aria-live=polite]").textContent();
+  await page.locator("[data-key]").nth(1).click();
+  await page.waitForTimeout(200);
+  const afterDismiss = await page.evaluate(
+    (before) => ({
+      menu: !!document.querySelector("[role=menu]"),
+      live: document.querySelector("[aria-live]")?.textContent,
+      before,
+      editing: !!document.querySelector("[aria-label='Done editing']"),
+    }),
+    liveBefore,
+  );
+  const newlyPressed =
+    (afterDismiss.live || "").startsWith("Pressed") && afterDismiss.live !== liveBefore;
+  check(
+    "B01-dismiss-no-activate",
+    !afterDismiss.menu && !newlyPressed && !afterDismiss.editing,
+    JSON.stringify({ liveBefore, afterDismiss }),
+  );
+
+  await page.locator("[data-key]").nth(1).click();
+  await page.waitForTimeout(80);
+  const pressed = await page.locator("[aria-live=polite]").textContent();
+  check("press-still-works", (pressed || "").includes("Pressed"), pressed);
+
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.waitForTimeout(120);
+  const sFocus = await page.evaluate(() => {
+    const dlg = document.querySelector("[role=dialog]");
+    return {
+      inside: !!dlg?.contains(document.activeElement),
+      label:
+        document.activeElement?.getAttribute("aria-label") ||
+        document.activeElement?.textContent?.trim(),
+    };
+  });
+  check("B-settings-focus", sFocus.inside, JSON.stringify(sFocus));
+  const tabTrail = [];
+  let escaped = false;
+  for (let i = 0; i < 25; i++) {
+    await page.keyboard.press("Tab");
+    const info = await page.evaluate(() => ({
+      inside: !!document.querySelector("[role=dialog]")?.contains(document.activeElement),
+      label:
+        document.activeElement?.getAttribute("aria-label") ||
+        document.activeElement?.textContent?.trim()?.slice(0, 40),
+    }));
+    tabTrail.push(info);
+    if (!info.inside) {
+      escaped = true;
+      break;
+    }
+  }
+  check(
+    "B-settings-trap",
+    !escaped,
+    JSON.stringify(tabTrail.slice(0, 8)) + " ..." + JSON.stringify(tabTrail.slice(-3)),
+  );
+
+  await page.getByRole("button", { name: "Reset settings" }).click();
+  check(
+    "reset-arms",
+    ((await page.getByRole("button", { name: /reset/i }).textContent()) || "").includes("Confirm"),
+  );
+  await page.getByRole("button", { name: "3 columns" }).click();
+  await page.waitForTimeout(50);
+  const resetAfter = await page.getByRole("button", { name: /reset/i }).textContent();
+  check("B-confirm-reset-disarms", !(resetAfter || "").includes("Confirm"), resetAfter);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(80);
+
+  await page.evaluate(() => {
+    window.__storageWrites = 0;
+    const orig = localStorage.setItem.bind(localStorage);
+    localStorage.setItem = (...args) => {
+      window.__storageWrites++;
+      return orig(...args);
+    };
+  });
+  const widget = page.locator(".widget");
+  const box = await widget.boundingBox();
+  const startWrites = await page.evaluate(() => window.__storageWrites);
+  await page.mouse.move(box.x + 30, box.y + 16);
+  await page.mouse.down();
+  for (let i = 1; i <= 20; i++) await page.mouse.move(box.x + 30 + i * 8, box.y + 16 + i * 3);
+  const midWrites = await page.evaluate(() => window.__storageWrites);
+  await page.mouse.up();
+  await page.waitForTimeout(80);
+  const newBox = await widget.boundingBox();
+  const endWrites = await page.evaluate(() => window.__storageWrites);
+  check(
+    "B-drag-storage-once",
+    midWrites - startWrites === 0 &&
+      endWrites - startWrites <= 2 &&
+      Math.abs(newBox.x - box.x) > 20,
+    JSON.stringify({ startWrites, midWrites, endWrites, from: box, to: newBox }),
+  );
+
+  // C268-07: Tab (not programmatic focus) so :focus-visible applies. Same ID as Card 268.
+  await page.getByRole("button", { name: "Settings" }).focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  // land on a key: Tab from title-bar. From Settings, Tab → Power → first key (web has no Minimize).
+  const focusStyle = await page.evaluate(() => {
+    const el = document.activeElement;
+    const cs = getComputedStyle(el);
+    return {
+      label: el.getAttribute("aria-label"),
+      isKey: el.hasAttribute("data-key"),
+      outline: cs.outline,
+      outlineStyle: cs.outlineStyle,
+      outlineWidth: cs.outlineWidth,
+      outlineColor: cs.outlineColor,
+    };
+  });
+  const hasRing =
+    focusStyle.isKey &&
+    focusStyle.outlineStyle !== "none" &&
+    focusStyle.outlineWidth !== "0px" &&
+    (focusStyle.outlineColor === "rgb(243, 243, 245)" ||
+      (focusStyle.outline || "").includes("243, 243, 245"));
+  check("B-focus-ring", hasRing, JSON.stringify(focusStyle));
+
+  await page.setViewportSize({ width: 400, height: 400 });
+  await page.waitForTimeout(200);
+  const clamped = await page.evaluate(() => {
+    const w = document.querySelector(".widget");
+    const r = w.getBoundingClientRect();
+    return {
+      r: { x: r.x, y: r.y, w: r.width, h: r.height, bottom: r.bottom, right: r.right },
+      vw: innerWidth,
+      vh: innerHeight,
+      overflowX: r.right > innerWidth + 1,
+      overflowY: r.bottom > innerHeight + 1,
+    };
+  });
+  check("B-resize-clamp", !clamped.overflowX && !clamped.overflowY, JSON.stringify(clamped));
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(150);
+  const stored = await page.evaluate(() => localStorage.getItem("key-widget"));
+  check("has-stored", !!(stored && stored.includes("Copy")), stored?.slice(0, 120));
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const samples = [];
+  for (let i = 0; i < 30; i++) {
+    samples.push(
+      await page.evaluate(() =>
+        [...document.querySelectorAll("[data-key]")].map((k) => k.getAttribute("aria-label")),
+      ),
+    );
+    if (samples.at(-1).includes("Copy")) break;
+    await page.waitForTimeout(16);
+  }
+  await page.waitForSelector("[data-key]", { timeout: 5000 });
+  const flashed = samples.some((s) => s.length === 8 && s.every((f) => f === "Blank"));
+  const final = samples.at(-1) || [];
+  check("B-persist", final.includes("Copy"), JSON.stringify(final));
+  check("B-no-flash", !flashed, JSON.stringify(samples));
+  check("no-page-errors", errors.length === 0, errors.join("\n"));
+  await context.close();
+}
+
+// ---- F5: official desktop Vite dev serves the desktop entry ----
+{
+  const DESK = process.env.STILE_DESKTOP_URL || "http://127.0.0.1:1420/";
+  const context = await browser.newContext({ viewport: { width: 640, height: 500 } });
+  const page = await context.newPage();
+  const bad = [];
+  page.on("pageerror", (e) => bad.push(String(e)));
+  page.on("response", (r) => {
+    const u = r.url();
+    if (r.status() === 404 && (u.includes("desktop.tsx") || u.includes("/src/")))
+      bad.push(`404 ${u}`);
+  });
+  let nav;
+  try {
+    nav = await page.goto(DESK, { waitUntil: "networkidle", timeout: 15000 });
+  } catch (err) {
+    check("F5-desktop-dev", false, `nav failed: ${err.message}`);
+    await context.close();
+  }
+  if (nav) {
+    await page.waitForSelector("[data-key]", { timeout: 10000 });
+    const body = await page.evaluate(() => ({
+      statusOk: true,
+      stileApp: document.documentElement.classList.contains("stile-app"),
+      keys: document.querySelectorAll("[data-key]").length,
+      widget: !!document.querySelector(".widget"),
+      entry: [...document.scripts]
+        .map((s) => s.src)
+        .filter((s) => s.includes("desktop") || s.includes("main") || s.includes("src/")),
+    }));
+    const entry200 = await page.evaluate(async () => {
+      const r = await fetch("/src/desktop.tsx", {
+        headers: { Accept: "text/javascript", "Sec-Fetch-Dest": "script" },
+      });
+      const text = await r.text();
+      return {
+        status: r.status,
+        isJS: text.includes("stile-app") || text.includes("createRoot") || text.includes("DeckApp"),
+        type: r.headers.get("content-type"),
+      };
+    });
+    await page.screenshot({
+      path: join("/workspace/artifacts/eect13/stile-c272/screenshots", "16-f5-desktop-dev.png"),
+    });
+    check(
+      "F5-desktop-dev",
+      nav.status() === 200 &&
+        body.stileApp &&
+        body.keys >= 8 &&
+        body.widget &&
+        entry200.status === 200 &&
+        entry200.isJS &&
+        bad.length === 0,
+      JSON.stringify({ nav: nav.status(), body, entry200, bad }),
+    );
+    await context.close();
+  }
+}
+
+// ---- F6: clamp re-runs when the pad grows; fitDesktop is called with a larger height ----
+{
+  const context = await browser.newContext({ viewport: { width: 640, height: 500 } });
+  const page = await context.newPage();
+  await page.goto(BASE, { waitUntil: "networkidle" });
+  await page.waitForSelector("[data-key]");
+  // Web clampPos: park an 8-key pad just inside the bottom, then grow to 24.
+  await page.evaluate(
+    async (p8) => {
+      const { useDeck } = await import("/src/lib/deck-store.ts");
+      const widget = document.querySelector(".widget");
+      useDeck.setState({
+        pads: p8,
+        columns: 2,
+        editing: false,
+        armed: true,
+        selectedId: null,
+        capture: false,
+        position: { x: 8, y: Math.max(8, innerHeight - widget.offsetHeight - 8) },
+      });
+    },
+    pads32().slice(0, 8),
+  );
+  await page.waitForTimeout(200);
+  const before = await page.evaluate(() => {
+    const r = document.querySelector(".widget").getBoundingClientRect();
+    return {
+      top: Math.round(r.top),
+      bottom: Math.round(r.bottom),
+      h: Math.round(r.height),
+      vh: innerHeight,
+      overflow: r.bottom > innerHeight + 1,
+    };
+  });
+  await page.evaluate(
+    async (p24) => {
+      const { useDeck } = await import("/src/lib/deck-store.ts");
+      useDeck.setState({ pads: p24 });
+    },
+    pads32().slice(0, 24),
+  );
+  await page.waitForTimeout(300);
+  const after = await page.evaluate(() => {
+    const r = document.querySelector(".widget").getBoundingClientRect();
+    return {
+      top: Math.round(r.top),
+      bottom: Math.round(r.bottom),
+      h: Math.round(r.height),
+      vh: innerHeight,
+      overflow: r.bottom > innerHeight + 1,
+      n: document.querySelectorAll("[data-key]").length,
+    };
+  });
+  await page.screenshot({
+    path: join("/workspace/artifacts/eect13/stile-c272/screenshots", "17-f6-clamp-after-grow.png"),
+  });
+  check(
+    "F6-clamp-on-grow",
+    !before.overflow &&
+      after.n === 24 &&
+      after.h > before.h &&
+      !after.overflow &&
+      after.bottom <= after.vh + 1,
+    JSON.stringify({ before, after }),
+  );
+
+  await context.close();
+}
+
+// Column change uses native widths (2-col 360 → 4-col 640). Web preview stays 2-col below the `sm` breakpoint, so this is a stile-app check.
+{
+  const context = await browser.newContext({ viewport: { width: 700, height: 500 } });
+  const page = await context.newPage();
+  await page.goto(BASE, { waitUntil: "networkidle" });
+  await page.waitForSelector("[data-key]");
+  await page.evaluate(
+    async (p8) => {
+      document.documentElement.classList.add("stile-app");
+      const { useDeck } = await import("/src/lib/deck-store.ts");
+      useDeck.setState({
+        pads: p8,
+        columns: 2,
+        editing: false,
+        armed: true,
+        selectedId: null,
+        capture: false,
+        position: { x: 8, y: 8 },
+      });
+    },
+    pads32().slice(0, 8),
+  );
+  await page.waitForTimeout(200);
+  // Park a 360-wide pad at the right edge of a 700 viewport, then grow to 640.
+  await page.evaluate(async () => {
+    const { useDeck } = await import("/src/lib/deck-store.ts");
+    const w = document.querySelector(".widget");
+    useDeck.setState({ position: { x: Math.max(8, innerWidth - w.offsetWidth - 8), y: 8 } });
+  });
+  await page.waitForTimeout(150);
+  const beforeCols = await page.evaluate(() => {
+    const r = document.querySelector(".widget").getBoundingClientRect();
+    return {
+      left: Math.round(r.left),
+      right: Math.round(r.right),
+      w: Math.round(r.width),
+      vw: innerWidth,
+    };
+  });
+  await page.evaluate(async () => {
+    const { useDeck } = await import("/src/lib/deck-store.ts");
+    useDeck.setState({ columns: 4 });
+  });
+  await page.waitForTimeout(250);
+  const cols = await page.evaluate(() => {
+    const r = document.querySelector(".widget").getBoundingClientRect();
+    const grid = document.querySelector(".widget .grid");
+    return {
+      left: Math.round(r.left),
+      right: Math.round(r.right),
+      w: Math.round(r.width),
+      vw: innerWidth,
+      overflow: r.right > innerWidth + 1,
+      cols: grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").length : 0,
+    };
+  });
+  await page.screenshot({
+    path: join(
+      "/workspace/artifacts/eect13/stile-c272/screenshots",
+      "18-f6-clamp-after-columns.png",
+    ),
+  });
+  check(
+    "F6-clamp-on-columns",
+    beforeCols.w < cols.w && cols.w >= 600 && cols.cols === 4 && !cols.overflow,
+    JSON.stringify({ beforeCols, cols }),
+  );
+  await context.close();
+}
+
+{
+  // Native fitDesktop: mock the Tauri bridge and grow the pad.
+  const context = await browser.newContext({ viewport: { width: 640, height: 900 } });
+  const page = await context.newPage();
+  await page.goto(BASE, { waitUntil: "networkidle" });
+  await page.waitForSelector("[data-key]");
+  await page.evaluate(
+    async (p8) => {
+      window.__fitCalls = [];
+      window.__TAURI_INTERNALS__ = {
+        invoke: (cmd, args) => {
+          window.__fitCalls.push({ cmd, args });
+          return Promise.resolve();
+        },
+      };
+      document.documentElement.classList.add("stile-app");
+      const { useDeck } = await import("/src/lib/deck-store.ts");
+      useDeck.setState({
+        pads: p8,
+        columns: 2,
+        editing: false,
+        selectedId: null,
+        capture: false,
+        armed: true,
+      });
+    },
+    pads32().slice(0, 8),
+  );
+  await page.waitForTimeout(250);
+  await page.evaluate(
+    async (p24) => {
+      const { useDeck } = await import("/src/lib/deck-store.ts");
+      useDeck.setState({ pads: p24 });
+    },
+    pads32().slice(0, 24),
+  );
+  await page.waitForTimeout(250);
+  const fits = await page.evaluate(() => window.__fitCalls.filter((c) => c.cmd === "fit_window"));
+  const h8 = fits[0]?.args?.height;
+  const h24 = fits.at(-1)?.args?.height;
+  check(
+    "F6-fitDesktop-on-grow",
+    fits.length >= 2 && h24 > h8 && h8 > 0,
+    JSON.stringify({ h8, h24, fits }),
+  );
+  await context.close();
+}
+
 writeFileSync(join(OUT, "results.json"), JSON.stringify(results, null, 2));
+
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} passed`);
 await browser.close();
