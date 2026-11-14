@@ -1149,6 +1149,89 @@ const browser = await chromium.launch({
   await context.close();
 }
 
+// ---- Card 283: assign Esc / Backspace via buttons; keyboard still cancels / clears ----
+{
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  await page.goto(BASE, { waitUntil: "networkidle" });
+  await page.waitForSelector("[data-key]");
+
+  await page.getByRole("button", { name: "Edit keys" }).click();
+  await page.locator("[data-key]").first().click();
+  await page.waitForTimeout(80);
+  await page.getByRole("button", { name: "Esc", exact: true }).click();
+  await page.waitForTimeout(80);
+  const escInfo = await page.evaluate(async () => {
+    const { useDeck } = await import("/src/lib/deck-store.ts");
+    const state = useDeck.getState();
+    return {
+      face: document.querySelector("[data-key]")?.getAttribute("aria-label"),
+      code: state.pads[0]?.combo?.code,
+      capture: state.capture,
+    };
+  });
+  check(
+    "C283-assign-esc",
+    escInfo.face === "Esc" && escInfo.code === "Escape" && escInfo.capture === false,
+    JSON.stringify(escInfo),
+  );
+
+  await page.getByRole("button", { name: "Backspace", exact: true }).click();
+  await page.waitForTimeout(80);
+  const bsInfo = await page.evaluate(async () => {
+    const { useDeck } = await import("/src/lib/deck-store.ts");
+    const state = useDeck.getState();
+    return {
+      face: document.querySelector("[data-key]")?.getAttribute("aria-label"),
+      code: state.pads[0]?.combo?.code,
+      capture: state.capture,
+    };
+  });
+  check(
+    "C283-assign-backspace",
+    bsInfo.face === "Backspace" && bsInfo.code === "Backspace" && bsInfo.capture === false,
+    JSON.stringify(bsInfo),
+  );
+
+  await page.getByRole("button", { name: "Record key" }).click();
+  await page.waitForTimeout(80);
+  const listening = await page.getByRole("button", { name: "Listening" }).count();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(80);
+  const afterCancel = await page.evaluate(async () => {
+    const { useDeck } = await import("/src/lib/deck-store.ts");
+    const state = useDeck.getState();
+    return { capture: state.capture, code: state.pads[0]?.combo?.code };
+  });
+  check(
+    "C283-esc-still-cancels",
+    listening === 1 && afterCancel.capture === false && afterCancel.code === "Backspace",
+    JSON.stringify({ listening, afterCancel }),
+  );
+
+  await page.getByRole("button", { name: "Record key" }).click();
+  await page.waitForTimeout(80);
+  await page.keyboard.press("Backspace");
+  await page.waitForTimeout(80);
+  const afterClear = await page.evaluate(async () => {
+    const { useDeck } = await import("/src/lib/deck-store.ts");
+    const state = useDeck.getState();
+    return {
+      combo: state.pads[0]?.combo,
+      text: state.pads[0]?.text,
+      capture: state.capture,
+      face: document.querySelector("[data-key]")?.getAttribute("aria-label"),
+    };
+  });
+  check(
+    "C283-backspace-still-clears",
+    afterClear.combo === null && afterClear.text === "" && afterClear.face === "Blank",
+    JSON.stringify(afterClear),
+  );
+
+  await context.close();
+}
+
 writeFileSync(join(OUT, "results.json"), JSON.stringify(results, null, 2));
 
 const failed = results.filter((r) => !r.ok);

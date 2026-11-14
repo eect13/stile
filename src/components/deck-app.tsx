@@ -11,7 +11,7 @@ import { Minus, Pencil, Plus, Power, Settings, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { face, MAX_PADS, type Pad } from "@/lib/deck-data";
 import { useDeck, type WidgetPos } from "@/lib/deck-store";
-import { eventToCombo, formatCombo, isTypingTarget } from "@/lib/keys";
+import { combo, eventToCombo, formatCombo, isTypingTarget } from "@/lib/keys";
 import {
   applyWindow,
   fitDesktop,
@@ -497,6 +497,7 @@ export function DeckApp() {
                   setCombo(selected.id, null);
                   setText(selected.id, "");
                 }}
+                onAssign={(code) => setCombo(selected.id, combo(code))}
                 onMove={(dir) => movePad(selected.id, dir)}
               />
             )}
@@ -789,6 +790,7 @@ function Editor({
   onCapture,
   onText,
   onClear,
+  onAssign,
   onMove,
 }: {
   pad: Pad;
@@ -798,6 +800,7 @@ function Editor({
   onCapture: () => void;
   onText: (value: string) => void;
   onClear: () => void;
+  onAssign: (code: string) => void;
   onMove: (dir: -1 | 1) => void;
 }) {
   const shown = face(pad) || "Blank";
@@ -823,9 +826,26 @@ function Editor({
         >
           Clear
         </button>
+        <button
+          type="button"
+          onClick={() => onAssign("Escape")}
+          className="min-h-11 rounded-lg border border-line px-3 text-sm text-muted"
+        >
+          Esc
+        </button>
+        <button
+          type="button"
+          onClick={() => onAssign("Backspace")}
+          className="min-h-11 rounded-lg border border-line px-3 text-sm text-muted"
+        >
+          Backspace
+        </button>
       </div>
       {capture && (
-        <p className="text-sm text-muted">Press the shortcut. Esc cancels. Backspace clears.</p>
+        <p className="text-sm text-muted">
+          Press the shortcut. Esc cancels. Backspace clears. Use the Esc or Backspace buttons to
+          assign those keys.
+        </p>
       )}
       <label className="flex flex-col gap-2 text-sm">
         <span className="text-muted">Label</span>
