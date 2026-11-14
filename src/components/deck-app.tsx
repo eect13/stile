@@ -159,6 +159,7 @@ export function DeckApp() {
       const state = useDeck.getState();
       if (!state.capture || !state.selectedId || settingsRef.current) return;
       if (isTypingTarget(event.target)) return;
+      if (event.target instanceof Element && event.target.closest("button")) return;
       event.preventDefault();
       if (event.code === "Escape") {
         state.setCapture(false);
@@ -828,23 +829,25 @@ function Editor({
         </button>
         <button
           type="button"
+          aria-label="Assign Esc key"
           onClick={() => onAssign("Escape")}
           className="min-h-11 rounded-lg border border-line px-3 text-sm text-muted"
         >
-          Esc
+          Assign Esc key
         </button>
         <button
           type="button"
+          aria-label="Assign Backspace key"
           onClick={() => onAssign("Backspace")}
           className="min-h-11 rounded-lg border border-line px-3 text-sm text-muted"
         >
-          Backspace
+          Assign Backspace key
         </button>
       </div>
       {capture && (
         <p className="text-sm text-muted">
-          Press the shortcut. Esc cancels. Backspace clears. Use the Esc or Backspace buttons to
-          assign those keys.
+          Press the shortcut. Esc cancels. Backspace clears. Use Assign Esc key or Assign
+          Backspace key to assign those keys.
         </p>
       )}
       <label className="flex flex-col gap-2 text-sm">

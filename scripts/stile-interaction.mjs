@@ -1159,7 +1159,7 @@ const browser = await chromium.launch({
   await page.getByRole("button", { name: "Edit keys" }).click();
   await page.locator("[data-key]").first().click();
   await page.waitForTimeout(80);
-  await page.getByRole("button", { name: "Esc", exact: true }).click();
+  await page.getByRole("button", { name: "Assign Esc key" }).click();
   await page.waitForTimeout(80);
   const escInfo = await page.evaluate(async () => {
     const { useDeck } = await import("/src/lib/deck-store.ts");
@@ -1176,7 +1176,7 @@ const browser = await chromium.launch({
     JSON.stringify(escInfo),
   );
 
-  await page.getByRole("button", { name: "Backspace", exact: true }).click();
+  await page.getByRole("button", { name: "Assign Backspace key" }).click();
   await page.waitForTimeout(80);
   const bsInfo = await page.evaluate(async () => {
     const { useDeck } = await import("/src/lib/deck-store.ts");
@@ -1227,6 +1227,46 @@ const browser = await chromium.launch({
     "C283-backspace-still-clears",
     afterClear.combo === null && afterClear.text === "" && afterClear.face === "Blank",
     JSON.stringify(afterClear),
+  );
+
+  await page.getByRole("button", { name: "Record key" }).click();
+  await page.waitForTimeout(80);
+  await page.getByRole("button", { name: "Assign Esc key" }).focus();
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(80);
+  const enterOnEsc = await page.evaluate(async () => {
+    const { useDeck } = await import("/src/lib/deck-store.ts");
+    const state = useDeck.getState();
+    return {
+      face: document.querySelector("[data-key]")?.getAttribute("aria-label"),
+      code: state.pads[0]?.combo?.code,
+      capture: state.capture,
+    };
+  });
+  check(
+    "C285-assign-esc-enter",
+    enterOnEsc.face === "Esc" && enterOnEsc.code === "Escape" && enterOnEsc.capture === false,
+    JSON.stringify(enterOnEsc),
+  );
+
+  await page.getByRole("button", { name: "Record key" }).click();
+  await page.waitForTimeout(80);
+  await page.getByRole("button", { name: "Assign Backspace key" }).focus();
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(80);
+  const spaceOnBs = await page.evaluate(async () => {
+    const { useDeck } = await import("/src/lib/deck-store.ts");
+    const state = useDeck.getState();
+    return {
+      face: document.querySelector("[data-key]")?.getAttribute("aria-label"),
+      code: state.pads[0]?.combo?.code,
+      capture: state.capture,
+    };
+  });
+  check(
+    "C285-assign-backspace-space",
+    spaceOnBs.face === "Backspace" && spaceOnBs.code === "Backspace" && spaceOnBs.capture === false,
+    JSON.stringify(spaceOnBs),
   );
 
   await context.close();
