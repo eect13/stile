@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { eventToCombo, isModifierCode, keyLabel } from "./keys.ts";
+import { eventToCombo, formatCombo, isModifierCode, keyLabel } from "./keys.ts";
 
 function keyEvent(code: string, mods: Partial<KeyboardEvent> = {}): KeyboardEvent {
   return {
@@ -90,11 +90,32 @@ describe("eventToCombo name normalization", () => {
     assert.equal(eventToCombo(keyEvent("CapsLock", { repeat: true })), null);
   });
 
-  it("falls back to the raw code for media and lock labels", () => {
-    assert.equal(keyLabel("CapsLock"), "CapsLock");
-    assert.equal(keyLabel("MediaPlayPause"), "MediaPlayPause");
-    assert.equal(keyLabel("AudioVolumeUp"), "AudioVolumeUp");
+  it("falls back to the raw code only when no display label exists", () => {
     assert.equal(keyLabel("F13"), "F13");
     assert.equal(keyLabel("NumpadEnter"), "NumEnter");
+    assert.equal(keyLabel("NotAKey"), "NotAKey");
+  });
+
+  it("uses a display label for media, volume, and browser keys", () => {
+    assert.equal(keyLabel("CapsLock"), "Caps Lock");
+    assert.equal(keyLabel("MediaPlayPause"), "Play/Pause");
+    assert.equal(keyLabel("MediaTrackNext"), "Next Track");
+    assert.equal(keyLabel("AudioVolumeMute"), "Volume Mute");
+    assert.equal(keyLabel("AudioVolumeUp"), "Volume Up");
+    assert.equal(keyLabel("VolumeDown"), "Volume Down");
+    assert.equal(keyLabel("BrowserBack"), "Back");
+    assert.equal(keyLabel("BrowserHome"), "Browser Home");
+    assert.equal(keyLabel("Sleep"), "Sleep");
+    assert.equal(keyLabel("NumpadClear"), "Num Clear");
+  });
+
+  it("formats combos with the display label and keeps the stored code", () => {
+    const value = eventToCombo(keyEvent("AudioVolumeMute"));
+    assert.equal(value?.code, "AudioVolumeMute");
+    assert.equal(formatCombo(value), "Volume Mute");
+    assert.equal(
+      formatCombo({ code: "BrowserBack", ctrl: true, shift: false, alt: false, meta: false }),
+      "Ctrl+Back",
+    );
   });
 });
