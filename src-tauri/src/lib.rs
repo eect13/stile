@@ -163,6 +163,8 @@ fn install_shell(app: &tauri::App) -> tauri::Result<()> {
 
 #[cfg(all(windows, target_pointer_width = "64"))]
 fn focus_target(target: isize) -> Result<(), String> {
+    let initial = unsafe { GetForegroundWindow() } as isize;
+    let settle = focus::needs_focus_settle(initial, target);
     for attempt in 0..focus::FOCUS_ATTEMPTS {
         let set_ok = if target == 0 {
             false
@@ -171,7 +173,12 @@ fn focus_target(target: isize) -> Result<(), String> {
         };
         let foreground = unsafe { GetForegroundWindow() } as isize;
         match focus::focus_tick(target, set_ok, foreground, attempt) {
-            focus::FocusTick::Ready => return Ok(()),
+            focus::FocusTick::Ready => {
+                if settle {
+                    std::thread::sleep(Duration::from_millis(focus::FOCUS_SETTLE_MS));
+                }
+                return Ok(());
+            }
             focus::FocusTick::GiveUp => break,
             focus::FocusTick::Retry => {
                 std::thread::sleep(Duration::from_millis(focus::FOCUS_STEP_MS));
