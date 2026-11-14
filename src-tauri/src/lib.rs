@@ -1,9 +1,13 @@
 mod keys;
+#[cfg_attr(not(all(windows, target_pointer_width = "64")), allow(dead_code))]
+mod focus;
 
 use serde::Deserialize;
 
 #[cfg(desktop)]
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(all(windows, target_pointer_width = "64"))]
+use std::sync::atomic::{AtomicU32, Ordering};
 #[cfg(all(windows, target_pointer_width = "64"))]
 use std::sync::Mutex;
 #[cfg(all(windows, target_pointer_width = "64"))]
@@ -27,6 +31,13 @@ struct Combo {
 
 #[cfg(all(windows, target_pointer_width = "64"))]
 static PREVIOUS: Mutex<isize> = Mutex::new(0);
+#[cfg(all(windows, target_pointer_width = "64"))]
+static OUR_PID: AtomicU32 = AtomicU32::new(0);
+
+#[cfg(all(windows, target_pointer_width = "64"))]
+const EVENT_SYSTEM_FOREGROUND: u32 = 0x0003;
+#[cfg(all(windows, target_pointer_width = "64"))]
+const WINEVENT_OUTOFCONTEXT: u32 = 0x0000;
 
 #[tauri::command]
 fn press_combo(combo: Combo) -> Result<(), String> {
@@ -233,25 +244,97 @@ extern "system" {
     fn MapVirtualKeyW(code: u32, map: u32) -> u32;
     fn GetForegroundWindow() -> *mut core::ffi::c_void;
     fn SetForegroundWindow(hwnd: *mut core::ffi::c_void) -> i32;
+    fn GetWindowThreadProcessId(hwnd: *mut core::ffi::c_void, pid: *mut u32) -> u32;
+    fn SetWinEventHook(
+        event_min: u32,
+        event_max: u32,
+        module: *mut core::ffi::c_void,
+        proc: Option<unsafe extern "system" fn(*mut core::ffi::c_void, u32, *mut core::ffi::c_void, i32, i32, u32, u32)>,
+        process: u32,
+        thread: u32,
+        flags: u32,
+    ) -> *mut core::ffi::c_void;
+    fn UnhookWinEvent(hook: *mut core::ffi::c_void) -> i32;
+    fn GetMessageW(msg: *mut Msg, hwnd: *mut core::ffi::c_void, min: u32, max: u32) -> i32;
+    fn TranslateMessage(msg: *const Msg) -> i32;
+    fn DispatchMessageW(msg: *const Msg) -> isize;
+}
+
+/// Buffer for the hook thread's message pump. Fields are unused; size is enough for MSG on x64.
+#[cfg(all(windows, target_pointer_width = "64"))]
+#[repr(C)]
+struct Msg([u8; 64]);
+
+#[cfg(all(windows, target_pointer_width = "64"))]
+fn window_pid(hwnd: isize) -> u32 {
+    if hwnd == 0 {
+        return 0;
+    }
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(hwnd as *mut core::ffi::c_void, &mut pid) };
+    pid
 }
 
 #[cfg(all(windows, target_pointer_width = "64"))]
-fn remember_other(our: isize) {
-    let fg = unsafe { GetForegroundWindow() } as isize;
-    if fg == 0 || fg == our {
+fn remember_hwnd(hwnd: isize, our_pid: u32) {
+    if !focus::should_remember_foreground(hwnd, window_pid(hwnd), our_pid) {
         return;
     }
     if let Ok(mut slot) = PREVIOUS.lock() {
-        *slot = fg;
+        *slot = hwnd;
     }
 }
 
 #[cfg(all(windows, target_pointer_width = "64"))]
-fn watch_foreground(our: isize) {
+fn remember_current(our_pid: u32) {
+    let fg = unsafe { GetForegroundWindow() } as isize;
+    remember_hwnd(fg, our_pid);
+}
+
+#[cfg(all(windows, target_pointer_width = "64"))]
+unsafe extern "system" fn on_foreground(
+    _hook: *mut core::ffi::c_void,
+    _event: u32,
+    hwnd: *mut core::ffi::c_void,
+    _id_object: i32,
+    _id_child: i32,
+    _event_thread: u32,
+    _time: u32,
+) {
+    remember_hwnd(hwnd as isize, OUR_PID.load(Ordering::Relaxed));
+}
+
+#[cfg(all(windows, target_pointer_width = "64"))]
+fn watch_foreground(our_pid: u32) {
+    OUR_PID.store(our_pid, Ordering::Relaxed);
     std::thread::spawn(move || {
+        let hook = unsafe {
+            SetWinEventHook(
+                EVENT_SYSTEM_FOREGROUND,
+                EVENT_SYSTEM_FOREGROUND,
+                core::ptr::null_mut(),
+                Some(on_foreground),
+                0,
+                0,
+                WINEVENT_OUTOFCONTEXT,
+            )
+        };
+        if hook.is_null() {
+            return;
+        }
+        let mut msg = Msg([0; 64]);
         loop {
-            remember_other(our);
-            std::thread::sleep(Duration::from_millis(150));
+            let status = unsafe { GetMessageW(&mut msg, core::ptr::null_mut(), 0, 0) };
+            if status <= 0 {
+                break;
+            }
+            unsafe {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+        unsafe {
+            UnhookWinEvent(hook);
         }
     });
 }
@@ -293,9 +376,10 @@ pub fn run() {
         .setup(|app| {
             #[cfg(all(windows, target_pointer_width = "64"))]
             if let Some(win) = app.get_webview_window("main") {
-                if let Some(hwnd) = window_hwnd(&win) {
-                    remember_other(hwnd);
-                    watch_foreground(hwnd);
+                if window_hwnd(&win).is_some() {
+                    let our_pid = std::process::id();
+                    remember_current(our_pid);
+                    watch_foreground(our_pid);
                 }
             }
             #[cfg(desktop)]
