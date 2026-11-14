@@ -345,7 +345,11 @@ fn watch_foreground(our_pid: u32) {
             )
         };
         if hook.is_null() {
-            return;
+            eprintln!("Stile: SetWinEventHook failed; falling back to polling the foreground window.");
+            loop {
+                remember_current(our_pid);
+                std::thread::sleep(Duration::from_millis(150));
+            }
         }
         let mut msg = Msg([0; 64]);
         loop {
