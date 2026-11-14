@@ -35,7 +35,7 @@ Drag anywhere that is not a key to move the pad.
 
 1. Click **Edit keys**.
 2. Select a key. In edit mode, clicking a key only selects it. Outside edit mode, clicking a blank key opens the editor and starts recording.
-3. Click **Record key**, then press the shortcut. **Esc** cancels. **Backspace** clears the shortcut and label. To assign plain Esc or Backspace, click the **Esc** or **Backspace** buttons (Ctrl+Backspace can also be recorded by pressing it).
+3. Click **Record key**, then press the shortcut. **Esc** cancels. **Backspace** clears the shortcut and label. To assign plain Esc or Backspace, click **Assign Esc key** or **Assign Backspace key** (Ctrl+Backspace can also be recorded by pressing it).
 4. Optionally type a **Label**. If you leave it empty, the key shows the shortcut.
 5. Use **Add** and **Remove**, or **Move left** / **Move right**, to change the pad. You can also right-click a key to edit, record, clear, move, add, or remove it.
 
@@ -46,8 +46,6 @@ Turn editing off, then click a key that has a shortcut. Stile brings the program
 Key sending works only in the 64-bit Windows app.
 
 If the pad is off, the click does not send and the key reports "Pad is off". If Stile can't focus the other program, or can't send the key, the key reports that the shortcut couldn't be sent and nothing is typed.
-
-A Sleep key can be assigned, and sending it really puts Windows to sleep.
 
 ### Float
 
@@ -83,7 +81,7 @@ These keys have no stable Windows virtual-key code, so Stile cannot send them:
 
 `MediaPlay`, `MediaPause`, and `MediaPlayPause` all send the Windows play/pause toggle.
 
-A Sleep key really puts Windows to sleep.
+If a pad holds a Sleep key, sending it really puts Windows to sleep.
 
 ## Build from source
 

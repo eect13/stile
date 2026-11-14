@@ -33,11 +33,15 @@ struct Combo {
 static PREVIOUS: Mutex<isize> = Mutex::new(0);
 #[cfg(all(windows, target_pointer_width = "64"))]
 static OUR_PID: AtomicU32 = AtomicU32::new(0);
+#[cfg(all(windows, target_pointer_width = "64"))]
+static HOOK_THREAD: AtomicU32 = AtomicU32::new(0);
 
 #[cfg(all(windows, target_pointer_width = "64"))]
 const EVENT_SYSTEM_FOREGROUND: u32 = 0x0003;
 #[cfg(all(windows, target_pointer_width = "64"))]
 const WINEVENT_OUTOFCONTEXT: u32 = 0x0000;
+#[cfg(all(windows, target_pointer_width = "64"))]
+const WM_QUIT: u32 = 0x0012;
 
 #[tauri::command]
 fn press_combo(combo: Combo) -> Result<(), String> {
@@ -100,6 +104,8 @@ fn set_open_at_login(app: tauri::AppHandle, on: bool) -> Result<(), String> {
 fn quit_app(app: tauri::AppHandle) {
     #[cfg(desktop)]
     QUITTING.store(true, Ordering::SeqCst);
+    #[cfg(all(windows, target_pointer_width = "64"))]
+    stop_foreground_watch();
     app.exit(0);
 }
 
@@ -142,6 +148,8 @@ fn install_shell(app: &tauri::App) -> tauri::Result<()> {
             "show" => reveal(app),
             "quit" => {
                 QUITTING.store(true, Ordering::SeqCst);
+                #[cfg(all(windows, target_pointer_width = "64"))]
+                stop_foreground_watch();
                 app.exit(0);
             }
             _ => {}
@@ -166,13 +174,11 @@ fn focus_target(target: isize) -> Result<(), String> {
     let initial = unsafe { GetForegroundWindow() } as isize;
     let settle = focus::needs_focus_settle(initial, target);
     for attempt in 0..focus::FOCUS_ATTEMPTS {
-        let set_ok = if target == 0 {
-            false
-        } else {
-            (unsafe { SetForegroundWindow(target as *mut core::ffi::c_void) }) != 0
-        };
+        if target != 0 {
+            let _ = unsafe { SetForegroundWindow(target as *mut core::ffi::c_void) };
+        }
         let foreground = unsafe { GetForegroundWindow() } as isize;
-        match focus::focus_tick(target, set_ok, foreground, attempt) {
+        match focus::focus_tick(target, foreground, attempt) {
             focus::FocusTick::Ready => {
                 if settle {
                     std::thread::sleep(Duration::from_millis(focus::FOCUS_SETTLE_MS));
@@ -283,11 +289,18 @@ extern "system" {
     fn GetMessageW(msg: *mut Msg, hwnd: *mut core::ffi::c_void, min: u32, max: u32) -> i32;
     fn TranslateMessage(msg: *const Msg) -> i32;
     fn DispatchMessageW(msg: *const Msg) -> isize;
+    fn PostThreadMessageW(thread: u32, msg: u32, wparam: usize, lparam: isize) -> i32;
+}
+
+#[cfg(all(windows, target_pointer_width = "64"))]
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetCurrentThreadId() -> u32;
 }
 
 /// Buffer for the hook thread's message pump. Fields are unused; size is enough for MSG on x64.
 #[cfg(all(windows, target_pointer_width = "64"))]
-#[repr(C)]
+#[repr(C, align(8))]
 struct Msg([u8; 64]);
 
 #[cfg(all(windows, target_pointer_width = "64"))]
@@ -305,9 +318,8 @@ fn remember_hwnd(hwnd: isize, our_pid: u32) {
     if !focus::should_remember_foreground(hwnd, window_pid(hwnd), our_pid) {
         return;
     }
-    if let Ok(mut slot) = PREVIOUS.lock() {
-        *slot = hwnd;
-    }
+    let mut slot = PREVIOUS.lock().unwrap_or_else(|err| err.into_inner());
+    *slot = hwnd;
 }
 
 #[cfg(all(windows, target_pointer_width = "64"))]
@@ -327,6 +339,16 @@ unsafe extern "system" fn on_foreground(
     _time: u32,
 ) {
     remember_hwnd(hwnd as isize, OUR_PID.load(Ordering::Relaxed));
+}
+
+#[cfg(all(windows, target_pointer_width = "64"))]
+fn stop_foreground_watch() {
+    let tid = HOOK_THREAD.load(Ordering::Relaxed);
+    if tid != 0 {
+        unsafe {
+            PostThreadMessageW(tid, WM_QUIT, 0, 0);
+        }
+    }
 }
 
 #[cfg(all(windows, target_pointer_width = "64"))]
@@ -351,6 +373,7 @@ fn watch_foreground(our_pid: u32) {
                 std::thread::sleep(Duration::from_millis(150));
             }
         }
+        HOOK_THREAD.store(unsafe { GetCurrentThreadId() }, Ordering::Relaxed);
         let mut msg = Msg([0; 64]);
         loop {
             let status = unsafe { GetMessageW(&mut msg, core::ptr::null_mut(), 0, 0) };
