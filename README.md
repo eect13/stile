@@ -7,15 +7,16 @@ Stile is a companion key pad for other programs. It is a small floating pad of y
 - Record a shortcut onto a key, including Ctrl, Shift, Alt, and Win.
 - Click a key to send that shortcut into the program that had focus.
 - Optional custom labels, up to 48 characters. A key with no label shows its shortcut.
+- Media, volume, and browser keys show short names such as Volume Mute. The stored key codes stay the same.
 - Add, remove, and reorder keys. The pad starts with 8 keys and can hold up to 32.
 - Arrange keys in 2, 3, or 4 columns.
 - Float keeps the pad above other windows, or turn it off so the pad sits with normal apps.
 - Start with Windows opens the pad when you sign in.
 - A system tray icon can show the pad or quit the app.
-- Closing or minimizing the pad hides it without quitting.
+- The **Minimize** button sends the pad to the taskbar. There is no close button. To exit, use Quit in Settings or the tray.
 - Turn the pad off so clicks do not send keys.
 - Keys and settings are kept between sessions.
-- If a send fails, the key shows a short failure cue.
+- If Stile can't send a key — for example Fn, or if the other window can't be focused — the key shows a short failure cue and nothing is sent.
 - Starting Stile again shows the existing window instead of opening a second one.
 
 ## Install
@@ -24,7 +25,7 @@ The Windows installer is on the GitHub Releases page of [eect13/stile](https://g
 
 No release is published there yet.
 
-The packaged installer is an NSIS setup for the current user. The app uses WebView2; the installer can install it if it is missing.
+The packaged installer is a Windows setup program (NSIS) for the current user. The app uses WebView2; the installer can install it if it is missing.
 
 ## Usage
 
@@ -33,8 +34,8 @@ Drag anywhere that is not a key to move the pad.
 ### Assign keys
 
 1. Click **Edit keys**.
-2. Select a key. Clicking a blank key also starts recording.
-3. Click **Record key**, then press the shortcut. **Esc** cancels. **Backspace** clears the shortcut and label.
+2. Select a key. In edit mode, clicking a key only selects it. Outside edit mode, clicking a blank key opens the editor and starts recording.
+3. Click **Record key**, then press the shortcut. **Esc** cancels. **Backspace** clears the shortcut and label. To assign plain Esc or Backspace, click the **Esc** or **Backspace** buttons (Ctrl+Backspace can also be recorded by pressing it).
 4. Optionally type a **Label**. If you leave it empty, the key shows the shortcut.
 5. Use **Add** and **Remove**, or **Move left** / **Move right**, to change the pad. You can also right-click a key to edit, record, clear, move, add, or remove it.
 
@@ -44,7 +45,9 @@ Turn editing off, then click a key that has a shortcut. Stile brings the program
 
 Key sending works only in the 64-bit Windows app.
 
-If the pad is off, the click does not send and the key reports "Pad is off". If the send fails, the key reports that the shortcut couldn't be sent.
+If the pad is off, the click does not send and the key reports "Pad is off". If Stile can't focus the other program, or can't send the key, the key reports that the shortcut couldn't be sent and nothing is typed.
+
+A Sleep key can be assigned, and sending it really puts Windows to sleep.
 
 ### Float
 
@@ -54,7 +57,7 @@ Open **Settings**. **Float** (on by default) keeps Stile above other windows. Tu
 
 Stile adds a tray icon. Left-click the icon, or choose **Show Stile**, to show and focus the pad. Choose **Quit** to exit.
 
-The window's close control and the **Minimize** button hide the pad. They do not quit the app. To exit, use **Quit** in Settings or in the tray menu.
+The **Minimize** button sends the pad to the taskbar. The window has no close button. Minimize, Alt+F4, or Close window from the taskbar all minimize Stile to the taskbar; it keeps running. To exit, use **Quit** in Settings or in the tray menu.
 
 ### Start with Windows
 
@@ -80,14 +83,15 @@ These keys have no stable Windows virtual-key code, so Stile cannot send them:
 
 `MediaPlay`, `MediaPause`, and `MediaPlayPause` all send the Windows play/pause toggle.
 
+A Sleep key really puts Windows to sleep.
+
 ## Build from source
 
 ### Prerequisites
 
 - Node.js (the repo does not pin a Node version)
 - Rust 1.77 or newer (`rust-version` in `src-tauri/Cargo.toml`)
-- The Visual Studio C++ build tools
-- WebView2
+- The Visual Studio C++ build tools and WebView2, which Tauri needs to build and run the Windows app
 
 ### Versions
 
