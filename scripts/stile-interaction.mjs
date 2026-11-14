@@ -1272,6 +1272,144 @@ const browser = await chromium.launch({
   await context.close();
 }
 
+// ---- Card 287: Enter / Space / Ctrl+Enter record on normal capture paths ----
+{
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  await page.goto(BASE, { waitUntil: "networkidle" });
+  await page.waitForSelector("[data-key]");
+
+  await page.getByRole("button", { name: "Edit keys" }).click();
+  await page.locator("[data-key]").first().click();
+  await page.waitForTimeout(80);
+  await page.getByRole("button", { name: "Record key" }).click();
+  await page.waitForTimeout(80);
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(80);
+  const enterInfo = await page.evaluate(async () => {
+    const { useDeck } = await import("/src/lib/deck-store.ts");
+    const state = useDeck.getState();
+    return {
+      face: document.querySelector("[data-key]")?.getAttribute("aria-label"),
+      code: state.pads[0]?.combo?.code,
+      ctrl: state.pads[0]?.combo?.ctrl,
+      capture: state.capture,
+    };
+  });
+  check(
+    "C287-record-enter",
+    enterInfo.face === "Enter" &&
+      enterInfo.code === "Enter" &&
+      enterInfo.ctrl === false &&
+      enterInfo.capture === false,
+    JSON.stringify(enterInfo),
+  );
+
+  await page.getByRole("button", { name: "Record key" }).click();
+  await page.waitForTimeout(80);
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(80);
+  const spaceInfo = await page.evaluate(async () => {
+    const { useDeck } = await import("/src/lib/deck-store.ts");
+    const state = useDeck.getState();
+    return {
+      face: document.querySelector("[data-key]")?.getAttribute("aria-label"),
+      code: state.pads[0]?.combo?.code,
+      capture: state.capture,
+    };
+  });
+  check(
+    "C287-record-space",
+    spaceInfo.face === "Space" && spaceInfo.code === "Space" && spaceInfo.capture === false,
+    JSON.stringify(spaceInfo),
+  );
+
+  await page.getByRole("button", { name: "Record key" }).click();
+  await page.waitForTimeout(80);
+  await page.keyboard.press("Control+Enter");
+  await page.waitForTimeout(80);
+  const ctrlEnter = await page.evaluate(async () => {
+    const { useDeck } = await import("/src/lib/deck-store.ts");
+    const state = useDeck.getState();
+    return {
+      face: document.querySelector("[data-key]")?.getAttribute("aria-label"),
+      code: state.pads[0]?.combo?.code,
+      ctrl: state.pads[0]?.combo?.ctrl,
+      capture: state.capture,
+    };
+  });
+  check(
+    "C287-record-ctrl-enter",
+    ctrlEnter.face === "Ctrl+Enter" &&
+      ctrlEnter.code === "Enter" &&
+      ctrlEnter.ctrl === true &&
+      ctrlEnter.capture === false,
+    JSON.stringify(ctrlEnter),
+  );
+  await context.close();
+}
+
+{
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  await page.goto(BASE, { waitUntil: "networkidle" });
+  await page.waitForSelector("[data-key]");
+
+  await page.locator("[data-key]").first().click();
+  await page.waitForTimeout(80);
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(80);
+  const blankEnter = await page.evaluate(async () => {
+    const { useDeck } = await import("/src/lib/deck-store.ts");
+    const state = useDeck.getState();
+    return {
+      face: document.querySelector("[data-key]")?.getAttribute("aria-label"),
+      code: state.pads[0]?.combo?.code,
+      capture: state.capture,
+    };
+  });
+  check(
+    "C287-blank-pad-enter",
+    blankEnter.face === "Enter" && blankEnter.code === "Enter" && blankEnter.capture === false,
+    JSON.stringify(blankEnter),
+  );
+  await context.close();
+}
+
+{
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  await page.goto(BASE, { waitUntil: "networkidle" });
+  await page.waitForSelector("[data-key]");
+
+  await page.getByRole("button", { name: "Edit keys" }).click();
+  await page.waitForTimeout(80);
+  const beforeCount = await page.evaluate(async () => {
+    const { useDeck } = await import("/src/lib/deck-store.ts");
+    return useDeck.getState().pads.length;
+  });
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.waitForTimeout(80);
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(80);
+  const afterAdd = await page.evaluate(async () => {
+    const { useDeck } = await import("/src/lib/deck-store.ts");
+    const state = useDeck.getState();
+    const last = state.pads[state.pads.length - 1];
+    return {
+      n: state.pads.length,
+      code: last?.combo?.code,
+      capture: state.capture,
+    };
+  });
+  check(
+    "C287-add-space",
+    afterAdd.n === beforeCount + 1 && afterAdd.code === "Space" && afterAdd.capture === false,
+    JSON.stringify({ beforeCount, afterAdd }),
+  );
+  await context.close();
+}
+
 writeFileSync(join(OUT, "results.json"), JSON.stringify(results, null, 2));
 
 const failed = results.filter((r) => !r.ok);

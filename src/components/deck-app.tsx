@@ -161,8 +161,12 @@ export function DeckApp() {
       if (isTypingTarget(event.target)) return;
       if (
         event.target instanceof Element &&
-        event.target.closest("button") &&
-        (event.code === "Enter" || event.code === "NumpadEnter" || event.code === "Space")
+        event.target.closest("[data-capture-pass]") &&
+        (event.code === "Enter" || event.code === "NumpadEnter" || event.code === "Space") &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.shiftKey &&
+        !event.metaKey
       ) {
         return;
       }
@@ -835,6 +839,7 @@ function Editor({
         </button>
         <button
           type="button"
+          data-capture-pass
           aria-label="Assign Esc key"
           onClick={() => onAssign("Escape")}
           className="min-h-11 rounded-lg border border-line px-3 text-sm text-muted"
@@ -843,6 +848,7 @@ function Editor({
         </button>
         <button
           type="button"
+          data-capture-pass
           aria-label="Assign Backspace key"
           onClick={() => onAssign("Backspace")}
           className="min-h-11 rounded-lg border border-line px-3 text-sm text-muted"
