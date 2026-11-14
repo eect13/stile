@@ -159,7 +159,13 @@ export function DeckApp() {
       const state = useDeck.getState();
       if (!state.capture || !state.selectedId || settingsRef.current) return;
       if (isTypingTarget(event.target)) return;
-      if (event.target instanceof Element && event.target.closest("button")) return;
+      if (
+        event.target instanceof Element &&
+        event.target.closest("button") &&
+        (event.code === "Enter" || event.code === "NumpadEnter" || event.code === "Space")
+      ) {
+        return;
+      }
       event.preventDefault();
       if (event.code === "Escape") {
         state.setCapture(false);
