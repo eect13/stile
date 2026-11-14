@@ -7,7 +7,7 @@ use serde::Deserialize;
 #[cfg(desktop)]
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(all(windows, target_pointer_width = "64"))]
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::AtomicU32;
 #[cfg(all(windows, target_pointer_width = "64"))]
 use std::sync::Mutex;
 #[cfg(all(windows, target_pointer_width = "64"))]
@@ -167,7 +167,7 @@ fn focus_target(target: isize) -> Result<(), String> {
         let set_ok = if target == 0 {
             false
         } else {
-            unsafe { SetForegroundWindow(target as *mut core::ffi::c_void) } != 0
+            (unsafe { SetForegroundWindow(target as *mut core::ffi::c_void) }) != 0
         };
         let foreground = unsafe { GetForegroundWindow() } as isize;
         match focus::focus_tick(target, set_ok, foreground, attempt) {
