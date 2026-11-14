@@ -160,16 +160,34 @@ fn install_shell(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
+
+#[cfg(all(windows, target_pointer_width = "64"))]
+fn focus_target(target: isize) -> Result<(), String> {
+    for attempt in 0..focus::FOCUS_ATTEMPTS {
+        let set_ok = if target == 0 {
+            false
+        } else {
+            unsafe { SetForegroundWindow(target as *mut core::ffi::c_void) } != 0
+        };
+        let foreground = unsafe { GetForegroundWindow() } as isize;
+        match focus::focus_tick(target, set_ok, foreground, attempt) {
+            focus::FocusTick::Ready => return Ok(()),
+            focus::FocusTick::GiveUp => break,
+            focus::FocusTick::Retry => {
+                std::thread::sleep(Duration::from_millis(focus::FOCUS_STEP_MS));
+            }
+        }
+    }
+    Err("Could not focus the other window.".into())
+}
+
 #[cfg(all(windows, target_pointer_width = "64"))]
 fn send_combo(combo: &Combo) -> Result<(), String> {
     let key = keys::win_key(&combo.code).ok_or_else(|| format!("No Windows key for {}", combo.code))?;
     let previous = PREVIOUS.lock().unwrap_or_else(|err| err.into_inner());
     let target = *previous;
     drop(previous);
-    if target != 0 {
-        unsafe { SetForegroundWindow(target as *mut core::ffi::c_void) };
-        std::thread::sleep(Duration::from_millis(40));
-    }
+    focus_target(target)?;
     let mut downs: Vec<(u16, bool)> = Vec::with_capacity(6);
     if combo.ctrl {
         downs.push((0x11, false));
