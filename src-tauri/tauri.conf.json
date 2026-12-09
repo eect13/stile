@@ -4,10 +4,10 @@
   "version": "1.0.0",
   "identifier": "app.stile.desktop",
   "build": {
-    "beforeDevCommand": "node node_modules/vite/bin/vite.js --config vite.desktop.config.ts",
+    "beforeDevCommand": "node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 1420",
     "devUrl": "http://127.0.0.1:1420",
     "beforeBuildCommand": "node scripts/tauri-before-build.mjs",
-    "frontendDist": "../dist-desktop"
+    "frontendDist": "../dist"
   },
   "app": {
     "windows": [
@@ -30,7 +30,8 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost http://127.0.0.1:1420 ws://127.0.0.1:1420; font-src 'self' data:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-eval'"
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; font-src 'self' data:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'",
+      "devCsp": "default-src 'self'; connect-src ipc: http://ipc.localhost http://127.0.0.1:1420 ws://127.0.0.1:1420; font-src 'self' data:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'unsafe-eval'"
     }
   },
   "bundle": {

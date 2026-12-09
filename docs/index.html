@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Stile — A floating companion keypad for Windows</title>
+    <meta
+      name="description"
+      content="Stile is a minimal floating companion keypad for Windows. Record any keyboard shortcut and trigger it with a click in the app you were just using."
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="nav-wrap">
+      <nav class="container nav" aria-label="Primary">
+        <a class="brand" href="#">
+          <svg class="brand-mark" viewBox="0 0 16 16" aria-hidden="true">
+            <rect
+              x="1"
+              y="1"
+              width="14"
+              height="14"
+              rx="3"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+            />
+            <path d="M8 1v14" stroke="currentColor" stroke-width="1.6" />
+          </svg>
+          <span>Stile</span>
+        </a>
+
+        <div class="nav-links">
+          <a href="#features">Features</a>
+          <a href="#how-it-works">How it works</a>
+          <a href="https://github.com/eect13/stile" target="_blank" rel="noreferrer">GitHub</a>
+          <a
+            class="btn btn-sm btn-primary"
+            href="https://github.com/eect13/stile/releases/latest"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Download
+          </a>
+        </div>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero container">
+        <div class="hero-copy">
+          <p class="eyebrow">Windows 64-bit · Free &amp; Open Source</p>
+          <h1>Your shortcuts, one click away.</h1>
+          <p class="lead">
+            Stile is a small, floating keypad for Windows. Record your favorite shortcuts onto
+            custom keys — click a key, and Stile presses it straight into the window you were just
+            using.
+          </p>
+
+          <div class="cta-row">
+            <a
+              class="btn btn-primary"
+              href="https://github.com/eect13/stile/releases/latest"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Download for Windows
+            </a>
+            <a
+              class="btn btn-secondary"
+              href="https://github.com/eect13/stile"
+              target="_blank"
+              rel="noreferrer"
+            >
+              View on GitHub
+            </a>
+          </div>
+
+          <p class="meta">v1.0.0 · NSIS installer (~3 MB) · Windows 10/11 x64 · MIT License</p>
+        </div>
+
+        <div class="hero-stage" aria-label="Interactive Stile demo">
+          <div class="stage-bar">
+            <span class="stage-label">Interactive preview</span>
+            <div class="stage-controls" role="group" aria-label="Demo columns">
+              <button type="button" class="pill is-active" data-demo-cols="2">2 cols</button>
+              <button type="button" class="pill" data-demo-cols="3">3 cols</button>
+              <button type="button" class="pill" data-demo-cols="4">4 cols</button>
+            </div>
+          </div>
+
+          <div class="demo-pad" id="demo-pad">
+            <div class="demo-header">
+              <div class="demo-grip">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="9" cy="6" r="1.5" fill="currentColor" />
+                  <circle cx="15" cy="6" r="1.5" fill="currentColor" />
+                  <circle cx="9" cy="12" r="1.5" fill="currentColor" />
+                  <circle cx="15" cy="12" r="1.5" fill="currentColor" />
+                  <circle cx="9" cy="18" r="1.5" fill="currentColor" />
+                  <circle cx="15" cy="18" r="1.5" fill="currentColor" />
+                </svg>
+                <svg class="brand-mark-sm" viewBox="0 0 16 16" aria-hidden="true">
+                  <rect
+                    x="1"
+                    y="1"
+                    width="14"
+                    height="14"
+                    rx="3"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                  />
+                  <path d="M8 1v14" stroke="currentColor" stroke-width="1.6" />
+                </svg>
+                <span>Stile</span>
+              </div>
+
+              <div class="demo-tools">
+                <button
+                  type="button"
+                  class="icon-btn"
+                  id="demo-record-toggle"
+                  aria-pressed="false"
+                  title="Record a key shortcut"
+                  aria-label="Record a key shortcut"
+                >
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="icon-btn is-on"
+                  id="demo-power-toggle"
+                  aria-pressed="true"
+                  title="Turn pad off"
+                  aria-label="Turn pad off"
+                >
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <path d="M12 2v10" />
+                    <path d="M18.4 6.6a9 9 0 1 1-12.77.04" />
+                  </svg>
+                </button>
+                <span class="icon-btn is-decorative" aria-hidden="true">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M5 12h14" />
+                  </svg>
+                </span>
+                <span class="icon-btn is-decorative" aria-hidden="true">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M18 6 6 18" />
+                    <path d="m6 6 12 12" />
+                  </svg>
+                </span>
+              </div>
+            </div>
+
+            <p class="demo-hint" id="demo-hint" hidden>
+              Click any key below, then press a shortcut on your keyboard.
+            </p>
+
+            <div class="demo-grid cols-2" id="demo-grid"></div>
+
+            <p class="demo-cue" id="demo-cue" aria-live="polite"></p>
+          </div>
+
+          <div class="target-feed" aria-live="polite">
+            <span class="target-dot" aria-hidden="true"></span>
+            <span class="target-name">Focused app</span>
+            <code class="target-event" id="target-event">Click a key above to try it</code>
+          </div>
+        </div>
+      </section>
+
+      <section class="section container" id="features">
+        <div class="section-head">
+          <h2>Built to stay out of your way</h2>
+          <p>Lightweight native Win32 input wrapped in a calm, distraction-free pad.</p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="card">
+            <h3>Clean focus handoff</h3>
+            <p>
+              Watches foreground window changes natively, ignores the taskbar and desktop shell,
+              and hands focus right back to your app before firing <code>SendInput</code>.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Up to 32 custom keys</h3>
+            <p>
+              Start with 8 keys and grow up to 32 across 2, 3, or 4 columns. Add custom labels or
+              let each key display its recorded shortcut automatically.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Rich Windows key support</h3>
+            <p>
+              Record <code>Ctrl</code>, <code>Shift</code>, <code>Alt</code>, and <code>Win</code>
+              combos alongside function keys, numpad, navigation, media, volume, and browser keys.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Float &amp; multi-monitor memory</h3>
+            <p>
+              Pin Stile above your windows or let it sit with normal apps. Drag by the top grip bar;
+              your position is remembered and safely clamped across monitors.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Tray, minimize &amp; clean exit</h3>
+            <p>
+              Minimize keeps Stile tucked in the taskbar and system tray. Close (<code>×</code>) or
+              <code>Alt+F4</code> exits immediately, with optional Start with Windows.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Fast, local, ~3 MB</h3>
+            <p>
+              Built with Tauri v2 and Rust. No accounts, no telemetry, no background cloud sync —
+              everything stays locally on your machine.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section container" id="how-it-works">
+        <div class="section-head">
+          <h2>How it works</h2>
+        </div>
+
+        <ol class="steps">
+          <li>
+            <span class="step-num">01</span>
+            <h3>Record your shortcuts</h3>
+            <p>Click any blank key (or toggle Edit mode) and press the shortcut you want to bind.</p>
+          </li>
+          <li>
+            <span class="step-num">02</span>
+            <h3>Park it where you work</h3>
+            <p>Drag the grip bar to any corner or second monitor and pick 2, 3, or 4 columns.</p>
+          </li>
+          <li>
+            <span class="step-num">03</span>
+            <h3>Click to fire</h3>
+            <p>Click a key anytime — Stile refocuses your active app and triggers the shortcut.</p>
+          </li>
+        </ol>
+      </section>
+    </main>
+
+    <footer class="footer container">
+      <p>Stile · MIT License · © 2026 Eric Emerson Tan</p>
+      <div class="footer-links">
+        <a href="https://github.com/eect13/stile" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="https://github.com/eect13/stile/releases" target="_blank" rel="noreferrer">
+          Releases
+        </a>
+        <a
+          href="https://github.com/eect13/stile/blob/main/CHANGELOG.md"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Changelog
+        </a>
+        <a
+          href="https://github.com/eect13/stile/blob/main/LICENSE"
+          target="_blank"
+          rel="noreferrer"
+        >
+          License
+        </a>
+      </div>
+    </footer>
+
+    <script src="./demo.js"></script>
+  </body>
+</html>

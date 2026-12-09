@@ -1,7 +1,13 @@
-use serde::Deserialize;
+#[cfg_attr(not(all(windows, target_pointer_width = "64")), allow(dead_code))]
+mod focus;
+mod keys;
+
+use serde::{Deserialize, Serialize};
 
 #[cfg(desktop)]
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(all(windows, target_pointer_width = "64"))]
+use std::sync::atomic::AtomicU32;
 #[cfg(all(windows, target_pointer_width = "64"))]
 use std::sync::Mutex;
 #[cfg(all(windows, target_pointer_width = "64"))]
@@ -23,14 +29,35 @@ struct Combo {
     code: String,
 }
 
+#[derive(Serialize, Deserialize)]
+struct WindowPos {
+    x: i32,
+    y: i32,
+}
+
 #[cfg(all(windows, target_pointer_width = "64"))]
 static PREVIOUS: Mutex<isize> = Mutex::new(0);
+#[cfg(all(windows, target_pointer_width = "64"))]
+static OUR_PID: AtomicU32 = AtomicU32::new(0);
+#[cfg(all(windows, target_pointer_width = "64"))]
+static HOOK_THREAD: AtomicU32 = AtomicU32::new(0);
+
+#[cfg(all(windows, target_pointer_width = "64"))]
+const EVENT_SYSTEM_FOREGROUND: u32 = 0x0003;
+#[cfg(all(windows, target_pointer_width = "64"))]
+const WINEVENT_OUTOFCONTEXT: u32 = 0x0000;
+#[cfg(all(windows, target_pointer_width = "64"))]
+const WM_QUIT: u32 = 0x0012;
+#[cfg(all(windows, target_pointer_width = "64"))]
+const SW_RESTORE: i32 = 9;
 
 #[tauri::command]
-fn press_combo(combo: Combo) -> Result<(), String> {
+async fn press_combo(combo: Combo) -> Result<(), String> {
     #[cfg(all(windows, target_pointer_width = "64"))]
     {
-        return send_combo(&combo);
+        tauri::async_runtime::spawn_blocking(move || send_combo(&combo))
+            .await
+            .map_err(|err| format!("Key press task failed: {err}"))?
     }
     #[cfg(not(all(windows, target_pointer_width = "64")))]
     {
@@ -57,6 +84,57 @@ fn fit_window(window: tauri::WebviewWindow, width: f64, height: f64) -> Result<(
 }
 
 #[tauri::command]
+fn get_window_position(window: tauri::WebviewWindow) -> Result<WindowPos, String> {
+    let pos = window.outer_position().map_err(|err| err.to_string())?;
+    Ok(WindowPos { x: pos.x, y: pos.y })
+}
+
+#[tauri::command]
+fn set_window_position(window: tauri::WebviewWindow, x: i32, y: i32) -> Result<(), String> {
+    let size = window.outer_size().map_err(|err| err.to_string())?;
+    let win_w = size.width as i32;
+    let win_h = size.height as i32;
+
+    if let Ok(monitors) = window.available_monitors() {
+        let on_any_monitor = monitors.iter().any(|monitor| {
+            let area = monitor.work_area();
+            let left = area.position.x;
+            let top = area.position.y;
+            let right = left + area.size.width as i32;
+            let bottom = top + area.size.height as i32;
+            // Require at least 48px of the window to sit inside a monitor's work area.
+            x + win_w >= left + 48 && x <= right - 48 && y + win_h >= top + 48 && y <= bottom - 48
+        });
+
+        if !on_any_monitor {
+            if let Some(primary) = window
+                .primary_monitor()
+                .ok()
+                .flatten()
+                .or_else(|| monitors.into_iter().next())
+            {
+                let area = primary.work_area();
+                let max_x = area.position.x + (area.size.width as i32 - win_w).max(0);
+                let max_y = area.position.y + (area.size.height as i32 - win_h).max(0);
+                let clamped_x = x.clamp(area.position.x, max_x);
+                let clamped_y = y.clamp(area.position.y, max_y);
+                return window
+                    .set_position(tauri::Position::Physical(tauri::PhysicalPosition::new(
+                        clamped_x, clamped_y,
+                    )))
+                    .map_err(|err| err.to_string());
+            }
+        }
+    }
+
+    window
+        .set_position(tauri::Position::Physical(tauri::PhysicalPosition::new(
+            x, y,
+        )))
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
 fn set_always_on_top(app: tauri::AppHandle, on: bool) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("main") {
         win.set_always_on_top(on).map_err(|err| err.to_string())?;
@@ -70,11 +148,11 @@ fn set_open_at_login(app: tauri::AppHandle, on: bool) -> Result<(), String> {
     {
         use tauri_plugin_autostart::ManagerExt;
         let launch = app.autolaunch();
-        return if on {
+        if on {
             launch.enable().map_err(|err| err.to_string())
         } else {
             launch.disable().map_err(|err| err.to_string())
-        };
+        }
     }
     #[cfg(not(desktop))]
     {
@@ -84,9 +162,25 @@ fn set_open_at_login(app: tauri::AppHandle, on: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn get_open_at_login(app: tauri::AppHandle) -> Result<bool, String> {
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_autostart::ManagerExt;
+        app.autolaunch().is_enabled().map_err(|err| err.to_string())
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = app;
+        Ok(false)
+    }
+}
+
+#[tauri::command]
 fn quit_app(app: tauri::AppHandle) {
     #[cfg(desktop)]
     QUITTING.store(true, Ordering::SeqCst);
+    #[cfg(all(windows, target_pointer_width = "64"))]
+    stop_foreground_watch();
     app.exit(0);
 }
 
@@ -104,14 +198,13 @@ fn install_shell(app: &tauri::App) -> tauri::Result<()> {
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
     if let Some(win) = app.get_webview_window("main") {
-        let hidden = win.clone();
+        let handle = app.handle().clone();
         win.on_window_event(move |event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if QUITTING.load(Ordering::SeqCst) {
-                    return;
-                }
-                api.prevent_close();
-                let _ = hidden.minimize();
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                QUITTING.store(true, Ordering::SeqCst);
+                #[cfg(all(windows, target_pointer_width = "64"))]
+                stop_foreground_watch();
+                handle.exit(0);
             }
         });
     }
@@ -129,6 +222,8 @@ fn install_shell(app: &tauri::App) -> tauri::Result<()> {
             "show" => reveal(app),
             "quit" => {
                 QUITTING.store(true, Ordering::SeqCst);
+                #[cfg(all(windows, target_pointer_width = "64"))]
+                stop_foreground_watch();
                 app.exit(0);
             }
             _ => {}
@@ -148,110 +243,78 @@ fn install_shell(app: &tauri::App) -> tauri::Result<()> {
 }
 
 #[cfg(all(windows, target_pointer_width = "64"))]
-fn vk(code: &str) -> Option<u16> {
-    if let Some(rest) = code.strip_prefix("Key") {
-        let mut chars = rest.chars();
-        let ch = chars.next()?;
-        if chars.next().is_none() && ch.is_ascii_uppercase() {
-            return Some(ch as u16);
+fn focus_target(target: isize) -> Result<(), String> {
+    if target == 0 {
+        return Err("No previous window to send to.".into());
+    }
+    let hwnd = target as *mut core::ffi::c_void;
+    if unsafe { IsWindow(hwnd) } == 0 {
+        return Err("The previous window is no longer open.".into());
+    }
+    if unsafe { IsIconic(hwnd) } != 0 {
+        unsafe {
+            ShowWindow(hwnd, SW_RESTORE);
         }
     }
-    if let Some(rest) = code.strip_prefix("Digit") {
-        let mut chars = rest.chars();
-        let ch = chars.next()?;
-        if chars.next().is_none() && ch.is_ascii_digit() {
-            return Some(ch as u16);
-        }
-    }
-    if let Some(rest) = code.strip_prefix('F') {
-        if let Ok(n) = rest.parse::<u16>() {
-            if (1..=24).contains(&n) {
-                return Some(0x70 + n - 1);
+    let initial = unsafe { GetForegroundWindow() } as isize;
+    let settle = focus::needs_focus_settle(initial, target);
+    for attempt in 0..focus::FOCUS_ATTEMPTS {
+        let _ = unsafe { SetForegroundWindow(hwnd) };
+        let foreground = unsafe { GetForegroundWindow() } as isize;
+        match focus::focus_tick(target, foreground, attempt) {
+            focus::FocusTick::Ready => {
+                if settle {
+                    std::thread::sleep(Duration::from_millis(focus::FOCUS_SETTLE_MS));
+                }
+                return Ok(());
+            }
+            focus::FocusTick::GiveUp => break,
+            focus::FocusTick::Retry => {
+                std::thread::sleep(Duration::from_millis(focus::FOCUS_STEP_MS));
             }
         }
     }
-    if let Some(rest) = code.strip_prefix("Numpad") {
-        let mut chars = rest.chars();
-        let ch = chars.next()?;
-        if chars.next().is_none() && ch.is_ascii_digit() {
-            return Some(0x60 + (ch as u16 - '0' as u16));
-        }
-    }
-    Some(match code {
-        "Space" => 0x20,
-        "Escape" => 0x1B,
-        "Enter" | "NumpadEnter" => 0x0D,
-        "Tab" => 0x09,
-        "Backspace" => 0x08,
-        "Delete" => 0x2E,
-        "Insert" => 0x2D,
-        "Home" => 0x24,
-        "End" => 0x23,
-        "PageUp" => 0x21,
-        "PageDown" => 0x22,
-        "ArrowLeft" => 0x25,
-        "ArrowUp" => 0x26,
-        "ArrowRight" => 0x27,
-        "ArrowDown" => 0x28,
-        "BracketLeft" => 0xDB,
-        "BracketRight" => 0xDD,
-        "Backslash" => 0xDC,
-        "Semicolon" => 0xBA,
-        "Quote" => 0xDE,
-        "Comma" => 0xBC,
-        "Period" => 0xBE,
-        "Slash" => 0xBF,
-        "Minus" => 0xBD,
-        "Equal" => 0xBB,
-        "Backquote" => 0xC0,
-        "NumpadAdd" => 0x6B,
-        "NumpadSubtract" => 0x6D,
-        "NumpadMultiply" => 0x6A,
-        "NumpadDivide" => 0x6F,
-        "NumpadDecimal" => 0x6E,
-        _ => return None,
-    })
-}
-
-#[cfg(all(windows, target_pointer_width = "64"))]
-fn is_extended(code: u16) -> bool {
-    matches!(code, 0x21..=0x28 | 0x2D | 0x2E | 0x5B | 0x5C | 0x6F)
+    Err("Could not focus the other window.".into())
 }
 
 #[cfg(all(windows, target_pointer_width = "64"))]
 fn send_combo(combo: &Combo) -> Result<(), String> {
-    let key = vk(&combo.code).ok_or_else(|| format!("No Windows key for {}", combo.code))?;
+    let key = keys::win_key(&combo.code)
+        .ok_or_else(|| format!("No Windows key for {}", combo.code))?;
     let previous = PREVIOUS.lock().unwrap_or_else(|err| err.into_inner());
     let target = *previous;
     drop(previous);
-    if target != 0 {
-        unsafe { SetForegroundWindow(target as *mut core::ffi::c_void) };
-        std::thread::sleep(Duration::from_millis(40));
-    }
-    let mut downs = Vec::with_capacity(6);
+    focus_target(target)?;
+    let mut downs: Vec<(u16, bool)> = Vec::with_capacity(6);
     if combo.ctrl {
-        downs.push(0x11);
+        downs.push((0xA2, false)); // VK_LCONTROL
     }
     if combo.shift {
-        downs.push(0x10);
+        downs.push((0xA0, false)); // VK_LSHIFT
     }
     if combo.alt {
-        downs.push(0x12);
+        downs.push((0xA4, false)); // VK_LMENU
     }
     if combo.meta {
-        downs.push(0x5B);
+        downs.push((0x5B, true)); // VK_LWIN, extended
     }
-    downs.push(key);
+    downs.push((key.vk, key.extended));
     let mut inputs = Vec::with_capacity(downs.len() * 2);
-    for code in &downs {
-        inputs.push(key_event(*code, false));
+    for (code, extended) in &downs {
+        inputs.push(key_event(*code, false, *extended));
     }
-    for code in downs.iter().rev() {
-        inputs.push(key_event(*code, true));
+    for (code, extended) in downs.iter().rev() {
+        inputs.push(key_event(*code, true, *extended));
     }
-    let sent = unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), std::mem::size_of::<Input>() as i32) };
+    let sent = unsafe {
+        SendInput(
+            inputs.len() as u32,
+            inputs.as_ptr(),
+            std::mem::size_of::<Input>() as i32,
+        )
+    };
     if sent != inputs.len() as u32 {
-        return Err("Windows did not take the key.".into());
+        return Err("Windows blocked the shortcut (target window may be elevated).".into());
     }
     Ok(())
 }
@@ -276,10 +339,10 @@ struct Input {
 }
 
 #[cfg(all(windows, target_pointer_width = "64"))]
-fn key_event(code: u16, up: bool) -> Input {
+fn key_event(code: u16, up: bool, extended: bool) -> Input {
     let scan = unsafe { MapVirtualKeyW(code as u32, 0) } as u16;
     let mut flags = if up { KEYUP } else { 0 };
-    if is_extended(code) {
+    if extended {
         flags |= EXTENDED;
     }
     Input {
@@ -302,25 +365,152 @@ extern "system" {
     fn MapVirtualKeyW(code: u32, map: u32) -> u32;
     fn GetForegroundWindow() -> *mut core::ffi::c_void;
     fn SetForegroundWindow(hwnd: *mut core::ffi::c_void) -> i32;
+    fn IsWindow(hwnd: *mut core::ffi::c_void) -> i32;
+    fn IsWindowVisible(hwnd: *mut core::ffi::c_void) -> i32;
+    fn IsIconic(hwnd: *mut core::ffi::c_void) -> i32;
+    fn ShowWindow(hwnd: *mut core::ffi::c_void, cmd: i32) -> i32;
+    fn GetClassNameW(hwnd: *mut core::ffi::c_void, buf: *mut u16, max_count: i32) -> i32;
+    fn GetWindowThreadProcessId(hwnd: *mut core::ffi::c_void, pid: *mut u32) -> u32;
+    fn SetWinEventHook(
+        event_min: u32,
+        event_max: u32,
+        module: *mut core::ffi::c_void,
+        proc: Option<
+            unsafe extern "system" fn(
+                *mut core::ffi::c_void,
+                u32,
+                *mut core::ffi::c_void,
+                i32,
+                i32,
+                u32,
+                u32,
+            ),
+        >,
+        process: u32,
+        thread: u32,
+        flags: u32,
+    ) -> *mut core::ffi::c_void;
+    fn UnhookWinEvent(hook: *mut core::ffi::c_void) -> i32;
+    fn GetMessageW(msg: *mut Msg, hwnd: *mut core::ffi::c_void, min: u32, max: u32) -> i32;
+    fn TranslateMessage(msg: *const Msg) -> i32;
+    fn DispatchMessageW(msg: *const Msg) -> isize;
+    fn PostThreadMessageW(thread: u32, msg: u32, wparam: usize, lparam: isize) -> i32;
 }
 
 #[cfg(all(windows, target_pointer_width = "64"))]
-fn remember_other(our: isize) {
-    let fg = unsafe { GetForegroundWindow() } as isize;
-    if fg == 0 || fg == our {
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetCurrentThreadId() -> u32;
+}
+
+/// Buffer for the hook thread's message pump. Fields are unused; size is enough for MSG on x64.
+#[cfg(all(windows, target_pointer_width = "64"))]
+#[repr(C, align(8))]
+struct Msg([u8; 64]);
+
+#[cfg(all(windows, target_pointer_width = "64"))]
+fn window_pid(hwnd: isize) -> u32 {
+    if hwnd == 0 {
+        return 0;
+    }
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(hwnd as *mut core::ffi::c_void, &mut pid) };
+    pid
+}
+
+#[cfg(all(windows, target_pointer_width = "64"))]
+fn window_class_name(hwnd: isize) -> String {
+    if hwnd == 0 {
+        return String::new();
+    }
+    let mut buf = [0u16; 128];
+    let len = unsafe { GetClassNameW(hwnd as *mut core::ffi::c_void, buf.as_mut_ptr(), buf.len() as i32) };
+    if len <= 0 {
+        return String::new();
+    }
+    String::from_utf16_lossy(&buf[..len as usize])
+}
+
+#[cfg(all(windows, target_pointer_width = "64"))]
+fn remember_hwnd(hwnd: isize, our_pid: u32) {
+    let raw = hwnd as *mut core::ffi::c_void;
+    if hwnd == 0 || unsafe { IsWindow(raw) } == 0 || unsafe { IsWindowVisible(raw) } == 0 {
         return;
     }
-    if let Ok(mut slot) = PREVIOUS.lock() {
-        *slot = fg;
+    let class_name = window_class_name(hwnd);
+    if !focus::should_remember_foreground(hwnd, window_pid(hwnd), our_pid, &class_name) {
+        return;
+    }
+    let mut slot = PREVIOUS.lock().unwrap_or_else(|err| err.into_inner());
+    *slot = hwnd;
+}
+
+#[cfg(all(windows, target_pointer_width = "64"))]
+fn remember_current(our_pid: u32) {
+    let fg = unsafe { GetForegroundWindow() } as isize;
+    remember_hwnd(fg, our_pid);
+}
+
+#[cfg(all(windows, target_pointer_width = "64"))]
+unsafe extern "system" fn on_foreground(
+    _hook: *mut core::ffi::c_void,
+    _event: u32,
+    hwnd: *mut core::ffi::c_void,
+    _id_object: i32,
+    _id_child: i32,
+    _event_thread: u32,
+    _time: u32,
+) {
+    remember_hwnd(hwnd as isize, OUR_PID.load(Ordering::Relaxed));
+}
+
+#[cfg(all(windows, target_pointer_width = "64"))]
+fn stop_foreground_watch() {
+    let tid = HOOK_THREAD.load(Ordering::Relaxed);
+    if tid != 0 {
+        unsafe {
+            PostThreadMessageW(tid, WM_QUIT, 0, 0);
+        }
     }
 }
 
 #[cfg(all(windows, target_pointer_width = "64"))]
-fn watch_foreground(our: isize) {
+fn watch_foreground(our_pid: u32) {
+    OUR_PID.store(our_pid, Ordering::Relaxed);
     std::thread::spawn(move || {
+        let hook = unsafe {
+            SetWinEventHook(
+                EVENT_SYSTEM_FOREGROUND,
+                EVENT_SYSTEM_FOREGROUND,
+                core::ptr::null_mut(),
+                Some(on_foreground),
+                0,
+                0,
+                WINEVENT_OUTOFCONTEXT,
+            )
+        };
+        if hook.is_null() {
+            eprintln!("Stile: SetWinEventHook failed; falling back to polling the foreground window.");
+            while !QUITTING.load(Ordering::Relaxed) {
+                remember_current(our_pid);
+                std::thread::sleep(Duration::from_millis(150));
+            }
+            return;
+        }
+        HOOK_THREAD.store(unsafe { GetCurrentThreadId() }, Ordering::Relaxed);
+        let mut msg = Msg([0; 64]);
         loop {
-            remember_other(our);
-            std::thread::sleep(Duration::from_millis(150));
+            let status = unsafe { GetMessageW(&mut msg, core::ptr::null_mut(), 0, 0) };
+            if status <= 0 {
+                break;
+            }
+            unsafe {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+        unsafe {
+            UnhookWinEvent(hook);
         }
     });
 }
@@ -357,14 +547,18 @@ pub fn run() {
             fit_window,
             quit_app,
             set_always_on_top,
-            set_open_at_login
+            set_open_at_login,
+            get_open_at_login,
+            get_window_position,
+            set_window_position
         ])
         .setup(|app| {
             #[cfg(all(windows, target_pointer_width = "64"))]
             if let Some(win) = app.get_webview_window("main") {
-                if let Some(hwnd) = window_hwnd(&win) {
-                    remember_other(hwnd);
-                    watch_foreground(hwnd);
+                if window_hwnd(&win).is_some() {
+                    let our_pid = std::process::id();
+                    remember_current(our_pid);
+                    watch_foreground(our_pid);
                 }
             }
             #[cfg(desktop)]

@@ -10,6 +10,9 @@
     "allow-fit-window",
     "allow-quit-app",
     "allow-set-always-on-top",
-    "allow-set-open-at-login"
+    "allow-set-open-at-login",
+    "allow-get-open-at-login",
+    "allow-get-window-position",
+    "allow-set-window-position"
   ]
 }

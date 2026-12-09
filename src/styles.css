@@ -2,7 +2,8 @@
 @source ".";
 
 @theme {
-  --font-sans: "Segoe UI Variable", "Segoe UI", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans:
+    "Segoe UI Variable", "Segoe UI", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
 
   --color-desk: #101114;
   --color-surface: #1c1d22;
@@ -51,26 +52,36 @@
   }
 }
 
-.widget {
+.stile-pad {
   width: min(22.5rem, calc(100vw - 1.5rem));
   max-height: calc(100dvh - 1rem);
   background: var(--color-surface);
   box-shadow: var(--shadow-widget);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.stile-pad input,
+.stile-pad textarea {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 html.stile-app,
 html.stile-app body,
 html.stile-app #root {
   background: var(--color-surface);
-  height: auto !important;
-  min-height: 0 !important;
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
   overflow: hidden;
 }
 
-html.stile-app .widget {
+html.stile-app .stile-pad {
   max-width: none;
   height: auto;
-  max-height: none;
+  max-height: 100%;
+  overflow-y: auto;
   border-radius: 0;
   box-shadow: none;
 }
@@ -86,11 +97,6 @@ html.stile-app .widget {
   background: var(--color-surface);
   color: var(--color-fg);
   box-shadow: var(--shadow-widget);
-}
-
-[data-tauri-drag-region] {
-  user-select: none;
-  -webkit-user-select: none;
 }
 
 @keyframes key-listen {
@@ -117,9 +123,41 @@ html.stile-app .widget {
   animation: key-listen 1.15s ease-in-out infinite;
 }
 
+@keyframes key-denied {
+  0%,
+  100% {
+    transform: translateX(0);
+    border-color: var(--color-muted);
+  }
+  25% {
+    transform: translateX(-3px);
+    border-color: var(--color-muted);
+  }
+  75% {
+    transform: translateX(3px);
+    border-color: var(--color-muted);
+  }
+}
+
+.key-denied {
+  animation: key-denied 300ms ease-in-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .listen {
     animation: none;
     border-color: var(--color-fg);
+  }
+
+  @keyframes key-denied {
+    0%,
+    100% {
+      transform: none;
+      border-color: var(--color-muted);
+    }
+  }
+
+  .key-denied {
+    transform: none;
   }
 }

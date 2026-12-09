@@ -8,6 +8,9 @@ fn main() {
                 "quit_app",
                 "set_always_on_top",
                 "set_open_at_login",
+                "get_open_at_login",
+                "get_window_position",
+                "set_window_position",
             ]),
         ),
     )
